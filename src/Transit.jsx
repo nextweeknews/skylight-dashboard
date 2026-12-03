@@ -20,7 +20,7 @@ export default function Transit({ now }) {
     {stations.map(station => {
       const { rows, message } = board(data, station, +now)
       return <div className={'tracker ' + station.feed} key={station.id} style={{ '--slots': station.slots }}>
-        <h2>{station.name}</h2>
+        <h2>{station.badge && <span className="route-cell" aria-label={'Route ' + station.badge}><BusIcon/>{station.badge}</span>}{station.name}</h2>
         <ol>{rows ? rows.map(r => <li key={r.route + (r.run || r.stop) + r.due} className={'line-' + r.route}>
           <span className="ea-title"><span>{r.line}{r.run ? ' #' + r.run : ''} to</span><b>{r.dest}</b></span>
           <span className="ea-time"><b>{r.time.big}</b>{r.time.unit && ' ' + r.time.unit}</span>
@@ -35,6 +35,11 @@ export default function Transit({ now }) {
 const LiveIcon = () => <svg className="ea-live" viewBox="0 0 20 20" aria-label="Tracked" role="img">
   <path d="M7.7,18c0-3.1-2.5-5.6-5.6-5.7c-0.2,0-0.4,0-0.6-0.2c-0.3-0.3-0.3-0.7,0-1C1.6,11,1.7,11,1.9,10.9c0,0,0.1,0,0.1,0c3.9,0,7.1,3.2,7.1,7.1c0,0.4-0.3,0.7-0.7,0.7C8,18.7,7.7,18.4,7.7,18z M17.9,18C17.9,9.2,10.8,2.1,2,2.1c-0.4,0-0.7-0.3-0.7-0.7C1.3,1,1.6,0.7,2,0.7c9.5,0,17.3,7.7,17.3,17.3c0,0.4-0.3,0.7-0.7,0.7C18.2,18.7,17.9,18.4,17.9,18z"/>
   <path d="M12.8,18C12.8,12.1,8,7.3,2.1,7.2c-0.3,0-0.6-0.1-0.7-0.4c-0.2-0.4,0-0.8,0.3-1c0,0-0.1,0,0.3-0.1c6.7,0,12.2,5.4,12.2,12.2c0,0.4-0.3,0.7-0.7,0.7C13.1,18.7,12.8,18.4,12.8,18z"/>
+</svg>
+
+// CTA's bus glyph from transitchicago.com's icon set.
+const BusIcon = () => <svg className="bus-icon" viewBox="0 0 22 22" aria-hidden="true">
+  <path d="M19.1,3.3c-0.2-1.2-1-1.7-2.2-2.2c-1.1-0.5-3.9-1-5.9-1.1c-2,0-4.7,0.6-5.9,1.1C4,1.6,3.2,2.1,2.9,3.3L2.1,10v9.2h1.5v1.4c0,1.8,2.6,1.8,2.6,0v-1.4h4.8h0h4.9v1.4c0,1.8,2.6,1.8,2.6,0v-1.4h1.5V10L19.1,3.3z M7.3,1.7h3.6h3.8c0.7,0,0.7,1.1,0,1.1h-3.8H7.3C6.6,2.8,6.6,1.7,7.3,1.7z M4.9,16.3c-0.7,0-1.2-0.6-1.2-1.2c0-0.7,0.6-1.2,1.2-1.2c0.7,0,1.2,0.6,1.2,1.2C6.1,15.7,5.5,16.3,4.9,16.3z M10.9,10.7H4.4c-0.6,0-0.8-0.5-0.7-0.9l0.7-4.8c0.1-0.6,0.3-1,1.1-1h5.5h5.7c0.8,0,1,0.4,1.1,1l0.7,4.8c0.1,0.5-0.1,0.9-0.7,0.9H10.9z M17.1,16.3c-0.7,0-1.2-0.6-1.2-1.2c0-0.7,0.6-1.2,1.2-1.2c0.7,0,1.2,0.6,1.2,1.2C18.4,15.7,17.8,16.3,17.1,16.3z"/>
 </svg>
 
 // The CTA roundel as drawn in transitchicago.com's site header.
