@@ -35,6 +35,27 @@ test('combines both sides of a corner, soonest first, at most four buses with th
   assert.deepEqual(shown.map(r => [r.dir, r.time.big]), [['southbound', '2'], ['southbound', '8'], ['southbound', '8'], ['northbound', '9']])
 })
 
+test('keeps the first train the other way, last, when one direction fills the board', () => {
+  const rows = [1, 3, 5, 7, 9, 11, 13, 15].map((m, i) => train(String(420 + i), m, { dest: 'Loop' }))
+  rows.push(train('411', 18), train('513', 25, { route: 'P', dest: 'Linden' }))
+  const shown = board(data(rows), wellington, now).rows
+  assert.deepEqual(shown.map(r => r.dest), ['Loop', 'Loop', 'Loop', 'Loop', 'Loop', 'Kimball'])
+  assert.deepEqual(shown.map(r => r.time.big), ['Due', '3', '5', '7', '9', '18'])
+})
+
+test('lists Purple Line trains alongside the Brown Line', () => {
+  const shown = board(data([train('512', 4, { route: 'P', dest: 'Loop' }), train('411', 6)]), wellington, now).rows
+  assert.deepEqual(shown.map(r => r.line), ['Purple Line', 'Brown Line'])
+})
+
+test('keeps a bus the other way when one direction fills the corner', () => {
+  const bus = (stop, m) => ({ route: '76', stop, dest: stop === '11029' ? 'Nature Museum' : 'Harlem', due: min(m) })
+  const shown = board({ buses: { at: now, rows: [bus('11029', 2), bus('11029', 5), bus('11029', 9), bus('11029', 12), bus('14896', 20)] } }, mildred, now).rows
+  assert.deepEqual(shown.map(r => [r.dir, r.time.big]), [['eastbound', '2'], ['eastbound', '5'], ['eastbound', '9'], ['westbound', '20']])
+  // Nothing tracked the other way: the soonest four, all one direction.
+  assert.equal(board({ buses: { at: now, rows: [2, 5, 9, 12, 15].map(m => bus('11029', m)) } }, mildred, now).rows.length, 4)
+})
+
 test('shows a bus listed at both sides of the street once, on the side matching its direction', () => {
   const rows = [
     { route: '8', stop: '5765', dest: 'Waveland/Broadway', due: min(5), vehicle: '1301', heading: 'northbound' },

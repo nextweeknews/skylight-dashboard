@@ -25,9 +25,26 @@ export function board(data, station, now) {
     // One row per vehicle. Without a vehicle ID, an identical prediction listed at both stops counts once.
     .filter(r => { const id = r.vehicle || [r.route, r.dest, r.due].join('|'); return !seen.has(id) && seen.add(id) })
     .sort((a, b) => a.due - b.due)
-    .slice(0, station.slots)
-    .map(r => ({ ...r, line: lines[r.route], time: countdown(r, now) }))
-  return rows.length ? { rows } : { message: station.empty }
+  const shown = everyDirection(rows, station.slots).map(r => ({ ...r, line: lines[r.route], time: countdown(r, now) }))
+  return shown.length ? { rows: shown } : { message: station.empty }
+}
+
+/** Trains head to the Loop or away from it; buses carry the direction of the stop they were listed at. */
+const heading = r => r.dir || (/\bloop\b/i.test(r.dest) ? 'inbound' : 'outbound')
+
+/**
+ * The soonest rows, but never all one way: when a direction with a tracked vehicle would be crowded out, its soonest
+ * vehicle replaces the latest row of a direction that still keeps at least one, and sorts in by time (usually last).
+ */
+export function everyDirection(rows, slots) {
+  const chosen = rows.slice(0, slots)
+  for (const missing of new Set(rows.map(heading))) {
+    if (chosen.some(r => heading(r) === missing)) continue
+    const drop = chosen.findLastIndex(r => chosen.filter(o => heading(o) === heading(r)).length > 1)
+    if (drop < 0) break
+    chosen[drop] = rows.find(r => heading(r) === missing)
+  }
+  return chosen.sort((a, b) => a.due - b.due)
 }
 
 /** CTA tracker wording: "Due", "Delayed", or a whole number of minutes. */

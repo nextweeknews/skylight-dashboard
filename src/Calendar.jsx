@@ -9,6 +9,9 @@ const MAX_LANES = 3
 const dateFormat = (d, opts) => new Intl.DateTimeFormat('en-US', {timeZone:zone, ...opts}).format(d)
 const noonOf = key => Date.parse(key + 'T12:00:00Z')
 const hourLabel = h => h === 12 ? 'Noon' : (h % 12) + (h < 12 ? ' AM' : ' PM')
+// Apple Calendar's small clock symbol before an event's times.
+const ClockGlyph = () => <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 4.4V8l2.5 1.5"/></svg>
+
 function timeLabel(ms) {
   const text = dateFormat(ms, {hour:'numeric', minute:'2-digit'})
   return text.endsWith(':00 AM') || text.endsWith(':00 PM') ? text.replace(':00', '') : text
@@ -145,7 +148,7 @@ export default function Calendar({ now }) {
           {list.map((b, n) => { const s = shade(b.event), tall = b.bottom - b.top >= 40
             return <button key={n} className={'wk-event' + (tall ? '' : ' short')} onClick={e => pick(b.event, e)}
               style={{top: `${b.top / 1440 * 100}%`, height: `${(b.bottom - b.top) / 1440 * 100}%`, left: `${b.col / b.cols * 100}%`, width: `${100 / b.cols}%`, background: s.fill, color: s.text, '--bar': s.bar}}>
-              <b>{b.event.title}</b>{!b.continued && <span>{timeLabel(b.event.start)}</span>}
+              <b>{b.event.title}</b>{!b.continued && <span className="wk-time"><ClockGlyph/><i>{timeLabel(b.event.start)} – {timeLabel(b.event.end)}</i></span>}
             </button>
           })}
           {i === todayCol && <div className="wk-now" style={{top: `${nowMinutes / 1440 * 100}%`}}/>}

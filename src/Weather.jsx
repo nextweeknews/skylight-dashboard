@@ -75,14 +75,15 @@ export default function Weather({ now }) {
 
     <div className="wx-card wx-days">
       <h3><CalendarDays/>7-Day Forecast</h3>
-      <ol>{days.map(d => <li key={d.key}><button onClick={() => { nudge(); setDetail(d) }} aria-label={'Forecast for ' + fmt(Date.parse(d.key + 'T12:00:00Z'), { weekday: 'long' })}>
+      <ol>{days.map(d => { const dot = d.i === 0 && cur && Number.isFinite(d.lo) ? pos(Math.min(d.hi, Math.max(d.lo, cur.temp))) : null
+        return <li key={d.key}><button onClick={() => { nudge(); setDetail(d) }} aria-label={'Forecast for ' + fmt(Date.parse(d.key + 'T12:00:00Z'), { weekday: 'long' })}>
         <span className="wx-dname">{d.label}</span>
         <span className="wx-dicon"><WeatherIcon name={d.look.icon} label={d.look.label}/>{d.chance >= 20 && <em>{d.chance}%</em>}</span>
         <span className="wx-lo">{deg(d.lo)}</span>
-        <span className="wx-range">{Number.isFinite(d.lo) && <i style={{ left: pos(d.lo), width: `calc(${pos(d.hi)} - ${pos(d.lo)})`, background: `linear-gradient(90deg, ${tempColor(d.lo)}, ${tempColor(d.hi)})` }}/>}
-          {d.i === 0 && cur && Number.isFinite(d.lo) && <b style={{ left: pos(Math.min(d.hi, Math.max(d.lo, cur.temp))) }}/>}</span>
+        <span className={'wx-range' + (dot ? ' now' : '')} style={dot ? { '--dot': dot } : null}>{Number.isFinite(d.lo) && <i style={{ left: pos(d.lo), width: `calc(${pos(d.hi)} - ${pos(d.lo)})`, background: `linear-gradient(90deg, ${tempColor(d.lo)}, ${tempColor(d.hi)})` }}/>}
+          {dot && <b style={{ left: dot }}/>}</span>
         <span className="wx-hi">{deg(d.hi)}</span>
-      </button></li>)}
+      </button></li> })}
         {!days.length && <li className="wx-empty">{hourlyFailed ? 'Forecast unavailable' : 'Loading forecast…'}</li>}</ol>
     </div>
 
@@ -109,7 +110,7 @@ export default function Weather({ now }) {
         <div className="wx-card wx-hours">
           <h3><Clock/>Hourly Forecast</h3>
           <ol ref={strip}>{hours.map(h => <li key={h.at + (h.sun || '')} className={h.sun ? 'wx-sun' : ''}>
-            <span>{h.label}</span>
+            <HourLabel text={h.label}/>
             <span className="wx-dicon"><WeatherIcon name={h.sun || h.look.icon} label={h.sun ? (h.sun === 'sunrise' ? 'Sunrise' : 'Sunset') : h.look.label}/>{!h.sun && h.chance >= 20 && <em>{h.chance}%</em>}</span>
             <b>{h.sun ? (h.sun === 'sunrise' ? 'Sunrise' : 'Sunset') : deg(h.temp)}</b>
           </li>)}
@@ -120,6 +121,12 @@ export default function Weather({ now }) {
 
     {detail && <DayDetail day={detail} periods={periodsFor(detail.key, periods)} close={() => setDetail(null)}/>}
   </section>
+}
+
+/** Apple's hour labels: "NOW", "3PM", "4:20PM" with figures (or the first letter) full size and the rest in small capitals. */
+function HourLabel({ text }) {
+  const [, lead, rest] = /^([\d:]+|.)(.*)$/.exec(text.toUpperCase())
+  return <span className="wx-hr">{lead}{rest && <small>{rest}</small>}</span>
 }
 
 /** Apple Weather's wind dial: compass ticks, an arrow pointing where the wind is headed, speed in the middle. */
