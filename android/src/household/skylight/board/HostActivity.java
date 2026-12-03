@@ -3,16 +3,19 @@ package household.skylight.board;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.TextView;
 
+/** Starts the host in the background and draws nothing (Theme.NoDisplay), returning the screen to the kiosk browser. */
 public final class HostActivity extends Activity {
+    private static final String KIOSK = "de.ozerov.fully";
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         startForegroundService(new Intent(this, HostService.class));
-        TextView text = new TextView(this);
-        text.setPadding(42, 42, 42, 42);
-        text.setTextSize(21);
-        text.setText("Lakeview Board Host\n\nThe dashboard runs on your paired home Wi-Fi.\nManage calendars from the Mac over USB.");
-        setContentView(text);
+        Intent kiosk = getPackageManager().getLaunchIntentForPackage(KIOSK);
+        if (kiosk != null) {
+            try { startActivity(kiosk.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
+            catch (RuntimeException ignored) { /* Finishing still uncovers whatever was underneath. */ }
+        }
+        finish();
     }
 }
