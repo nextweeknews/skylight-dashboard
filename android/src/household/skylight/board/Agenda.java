@@ -60,6 +60,18 @@ final class Agenda {
             main.post(() -> { WebView view = parser.get(); if (view != null) view.destroy(); });
         }
     }
+    void checkParser(Site candidate) throws Exception {
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("America/Chicago"))
+            .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        String sample = String.join("\r\n", "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Host check//EN",
+            "X-WR-CALNAME:Display check", "BEGIN:VEVENT", "UID:host-parser-check", "DTSTART;VALUE=DATE:" + today,
+            "SUMMARY:Parser check", "END:VEVENT", "END:VCALENDAR");
+        JSONArray result = parse(sample, "Calendar", candidate);
+        if (result.length() != 1 || !result.getJSONObject(0).optBoolean("allDay")
+                || !"Display check".equals(result.getJSONObject(0).optString("calendar"))) {
+            throw new IOException("Incompatible calendar parser");
+        }
+    }
     private void fetch(JSONObject source, Site site, int index) throws Exception {
         URL url = FilesAndNetwork.feed(source.getString("url"));
         String ics = FilesAndNetwork.text(FilesAndNetwork.fetch(url, 5_000_000, FilesAndNetwork::apple));

@@ -19,6 +19,7 @@ public final class HostService extends Service {
     private final ScheduledExecutorService background=Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService calendars=Executors.newSingleThreadExecutor();
     private volatile String pin;
+    private volatile String updateStatus = "Waiting for first check";
     private LocalHttp loop, lan;
     private InetAddress serving;
     private volatile LocalServerSocket control;
@@ -61,7 +62,13 @@ public final class HostService extends Service {
     }
     private void update() {
         if(paired()==null) return;
-        try { site=site.update(this); } catch(Exception ignored) { /* Keep installed build. */ }
+        try {
+            Site next = site.update(this, agenda);
+            updateStatus = next == site ? "Up to date" : "Installed release";
+            site = next;
+        } catch (Exception e) {
+            updateStatus = "Kept current build (" + e.getClass().getSimpleName() + ")";
+        }
         try {
             JSONObject statuses=new JSONObject();
             for(String filter:new String[]{"type=rail","routeid=8,76"}) {
@@ -116,11 +123,11 @@ public final class HostService extends Service {
         } else if(action.equals("remove")) {
             agenda.remove(request.getInt("number"));
         } else if(action.equals("update")) {
-            update();
+            background.submit(this::update).get(95,TimeUnit.SECONDS);
         } else if(!action.equals("status")) throw new IOException("Unknown action");
         HomeNetwork n=paired();
         return new JSONObject().put("ok",true).put("calendars",agenda.count()).put("paired",n!=null)
-            .put("address",n==null?"":n.address.getHostAddress()).put("version",site.version);
+            .put("address",n==null?"":n.address.getHostAddress()).put("version",site.version).put("updateStatus",updateStatus);
     }
     @Override public synchronized void onDestroy() {
         network.shutdownNow(); background.shutdownNow(); calendars.shutdownNow();

@@ -49,7 +49,7 @@ final class Site {
         }
     }
 
-    Site update(Context ctx) throws Exception {
+    Site update(Context ctx, Agenda agenda) throws Exception {
         byte[] metadata = FilesAndNetwork.fetch(new URL(RELEASES), 256000, u -> u.getHost().equals("api.github.com"));
         JSONObject release = new JSONObject(FilesAndNetwork.text(metadata));
         String tag = release.getString("tag_name");
@@ -67,6 +67,7 @@ final class Site {
             if (!expected.contentEquals(digest)) throw new IOException("Invalid checksum");
             Site candidate = new Site(data);
             if (!candidate.version.equals(tag.substring(6))) throw new IOException("Version mismatch");
+            agenda.checkParser(candidate);
             FilesAndNetwork.save(new File(ctx.getFilesDir(), "web.zip"), data);
             return candidate;
         }

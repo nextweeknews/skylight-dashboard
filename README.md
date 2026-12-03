@@ -16,7 +16,7 @@ The host stores the source links and recent event summaries in Android app-priva
 
 ## Updates and installation
 
-A push to main runs the calendar tests, builds React and the on-device calendar parser, and publishes **board.zip** as a GitHub Release. The host checks for the latest release every 15 minutes. It verifies GitHub’s SHA-256 digest, the release commit, the host API version and the referenced assets before atomically saving the bundle. Open dashboards check the installed version once a minute and refresh when it changes. Network or verification failures keep the installed bundle available. Native Android host changes require a signed APK update over USB.
+A push to main runs the calendar tests, builds React and the on-device calendar parser, and publishes **board.zip** as a GitHub Release. The host checks for the latest release every 15 minutes. It verifies GitHub’s SHA-256 digest, the release commit, the host API version and the referenced assets, then tests the new calendar parser with a synthetic event on the device before atomically saving the bundle. Open dashboards check the installed version once a minute and refresh when it changes. Network or verification failures keep the installed bundle available. Native Android host changes require a signed APK update over USB.
 
 For frontend development, install Node 22.12+, run `npm ci`, then `npm run dev`. Run `node --test scripts/calendar.test.mjs` and `scripts/bundle.sh VERSION` to create the web release locally. To build the Android host, supply JDK 17, API 33 android.jar, Android build-tools 35, a DER private signing key and its certificate using the variables in `scripts/build-host.sh`. Keep signing materials outside the repository.
 
