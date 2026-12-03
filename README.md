@@ -1,6 +1,6 @@
 # Lakeview Board
 
-A touchscreen dashboard served by a 15-inch Skylight on the household Wi-Fi. The left third is a CTA-style tracker listing live, GPS-tracked arrivals only: up to six Brown/Purple trains at Wellington, and up to four buses each for the #8 at Halsted & George and the #76 at Diversey & Mildred. Schedule-based estimates are left out. Lakeview weather and a combined iCloud agenda share the right side.
+A touchscreen dashboard served by a 15-inch Skylight on the household Wi-Fi. The left third is a CTA-style tracker listing live, GPS-tracked arrivals only: up to six Brown/Purple trains at Wellington, and up to four buses each for the #8 at Halsted & George and the #76 at Diversey & Mildred. Schedule-based estimates are left out. Lakeview weather sits top right, and below it a dark-mode week view modeled on Apple Calendar shows the combined iCloud calendars in each calendar's own color. Tap an event for its details; after two minutes untouched, the view returns to the current week and time.
 
 ## Using the home dashboard
 
@@ -12,7 +12,7 @@ In Calendar on your Mac, turn on **Public Calendar** for each iCloud calendar yo
 
 With the display connected over authorized USB, double-click **scripts/Connect iCloud Calendars.command** on the Mac. Paste a link at each hidden prompt. Press Return on an empty line to finish. Rerun the tool to add calendars later. It tests each subscription before saving it and recognizes an already saved link. The order in which calendars were added gives their one-based numbers. To remove one, run the tool with `remove NUMBER` over USB. The change takes effect immediately on the host. Turn off Public Calendar in Apple Calendar to revoke the original link.
 
-The host stores the source links and recent event summaries in Android app-private storage. It refreshes each feed every 15 minutes, expands the next 21 days of events, and retains the last successful result for a temporarily unavailable feed. Browser clients check once a minute. Titles, calendar names, dates and times are available to anyone on the trusted LAN. The setup interface is a local Android socket restricted to the authorized ADB shell. GitHub receives the application code and build assets. The app uses no dashboard passphrase.
+The host stores the source links and recent event summaries in Android app-private storage. It refreshes each feed every 15 minutes, expands the next 21 days of events, and retains the last successful result for a temporarily unavailable feed. Browser clients check once a minute. Titles, calendar names and colors, dates and times are available to anyone on the trusted LAN. The setup interface is a local Android socket restricted to the authorized ADB shell. GitHub receives the application code and build assets. The app uses no dashboard passphrase.
 
 ## CTA arrivals
 

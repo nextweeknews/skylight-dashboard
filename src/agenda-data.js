@@ -8,6 +8,22 @@ export const dayKey = (date) => {
   const parts = Object.fromEntries(dayFormat.formatToParts(date).map(p => [p.type, p.value]))
   return [parts.year, parts.month, parts.day].join('-')
 }
+const clockFormat = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+/** Chicago wall-clock minutes since midnight for an instant. */
+export const minutesOfDay = (ms) => {
+  const parts = Object.fromEntries(clockFormat.formatToParts(ms).map(p => [p.type, p.value]))
+  return (Number(parts.hour) % 24) * 60 + Number(parts.minute)
+}
+/** The instant a Chicago calendar day (YYYY-MM-DD) begins. */
+export const dayStart = (key) => {
+  const [year, month, day] = key.split('-').map(Number)
+  return wallTime({ year, month, day, hour: 0, minute: 0, second: 0 }, zone)
+}
+/** Apple stores a calendar's color as #RRGGBB or #RRGGBBAA. */
+export const calendarColor = (value) => {
+  const match = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(String(value || '').trim())
+  return match ? '#' + match[1].toUpperCase() : undefined
+}
 const pad = (n) => String(n).padStart(2, '0')
 const datePart = (t) => [t.year, pad(t.month), pad(t.day)].join('-')
 
@@ -39,6 +55,7 @@ export function readAgenda(text, now = new Date(), days = 45, fallbackCalendar) 
   if (data.name !== 'vcalendar') throw Error('This file does not contain an iCalendar calendar.')
   ICAL.TimezoneService.reset()
   const calendar = fallbackCalendar && String(data.getFirstPropertyValue('x-wr-calname') || data.getFirstPropertyValue('name') || fallbackCalendar).slice(0, 100)
+  const color = calendarColor(data.getFirstPropertyValue('x-apple-calendar-color'))
   for (const component of data.getAllSubcomponents('vtimezone')) {
     const tz = new ICAL.Timezone(component)
     ICAL.TimezoneService.register(tz)
@@ -63,7 +80,7 @@ export function readAgenda(text, now = new Date(), days = 45, fallbackCalendar) 
     const b = millis(end, e.component.getFirstProperty('dtend') || e.component.getFirstProperty('dtstart'))
     if (a >= max || Math.max(a, b) < min) return
     const key = e.uid + '|' + a
-    rows.set(key, { ...(calendar ? { calendar } : {}), title: String(e.summary || 'Untitled event').slice(0, 240), start: a, end: Math.max(a, b),
+    rows.set(key, { ...(calendar ? { calendar } : {}), ...(color ? { color } : {}), title: String(e.summary || 'Untitled event').slice(0, 240), start: a, end: Math.max(a, b),
       day: start.isDate ? datePart(start) : dayKey(a), allDay: Boolean(start.isDate) })
   }
   for (const e of primary) {

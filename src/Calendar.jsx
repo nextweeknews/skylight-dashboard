@@ -1,15 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, FileUp, Settings2, X } from 'lucide-react'
-import { dayKey, readAgenda, zone } from './agenda-data'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, FileUp, Settings2, X } from 'lucide-react'
+import { dayKey, minutesOfDay, readAgenda, zone } from './agenda-data'
+import { allDayBars, colorFor, darkShades, timedBlocks, weekDays } from './week-layout'
 
 const prefix = 'lakeview-board.'
+const IDLE = 2 * 60000 // after this long untouched, the view returns to this week and the current time
+const MAX_LANES = 3
 const dateFormat = (d, opts) => new Intl.DateTimeFormat('en-US', {timeZone:zone, ...opts}).format(d)
+const noonOf = key => Date.parse(key + 'T12:00:00Z')
+const hourLabel = h => h === 12 ? 'Noon' : (h % 12) + (h < 12 ? ' AM' : ' PM')
+function timeLabel(ms) {
+  const text = dateFormat(ms, {hour:'numeric', minute:'2-digit'})
+  return text.endsWith(':00 AM') || text.endsWith(':00 PM') ? text.replace(':00', '') : text
+}
 function readLocal() {
   try { return JSON.parse(localStorage.getItem(prefix + 'agenda')) } catch { return null }
 }
+
 export default function Calendar({ now }) {
   const today = dayKey(now)
-  const [offset, setOffset] = useState(0)
+  const [week, setWeek] = useState(0)
+  const [picked, setPicked] = useState(null)
   const [open, setOpen] = useState(false)
   const [local, setLocal] = useState(readLocal)
   const [remote, setRemote] = useState(null)
@@ -17,6 +28,9 @@ export default function Calendar({ now }) {
   const [syncIssue, setSyncIssue] = useState(false)
   const input = useRef(null)
   const dialog = useRef(null)
+  const section = useRef(null)
+  const scroller = useRef(null)
+  const touched = useRef(0)
   useEffect(() => {
     let live = true
     async function load() {
@@ -38,6 +52,18 @@ export default function Calendar({ now }) {
     if (open) dialog.current?.showModal()
     else dialog.current?.close()
   }, [open])
+
+  const nowMinutes = minutesOfDay(now)
+  function scrollToNow(smooth) {
+    const el = scroller.current
+    if (el) el.scrollTo({ top: Math.max(0, (nowMinutes / 60 - 1.5) * el.scrollHeight / 24), behavior: smooth ? 'smooth' : 'auto' })
+  }
+  useLayoutEffect(() => scrollToNow(false), [])
+  useEffect(() => {
+    if (Date.now() - touched.current < IDLE) return
+    setWeek(0); setPicked(null); setOpen(false); scrollToNow(true)
+  }, [+now])
+
   function showSettings() { setMessage(''); setOpen(true) }
   async function importFile(e) {
     const file = e.target.files?.[0]
@@ -47,7 +73,7 @@ export default function Calendar({ now }) {
       if (file.size > 5000000) throw Error('Choose a file under 5 MB.')
       const rows = readAgenda(await file.text())
       const value = { rows, fetchedAt:new Date().toISOString() }
-      localStorage.setItem(prefix + 'agenda', JSON.stringify(value)); setLocal(value); setOffset(0)
+      localStorage.setItem(prefix + 'agenda', JSON.stringify(value)); setLocal(value); setWeek(0)
       setMessage('Imported ' + rows.length + ' upcoming event' + (rows.length === 1 ? '.' : 's.'))
     } catch { setMessage('Import failed. Choose a valid .ics file under 5 MB and allow device storage.') }
   }
@@ -56,27 +82,86 @@ export default function Calendar({ now }) {
     setLocal(null)
     setMessage('Imported events removed from this browser.')
   }
-  // Noon UTC keeps the Chicago date stable when stepping across DST changes.
-  const noon = Date.parse(today + 'T12:00:00Z')
-  const shift = Math.floor(offset / 7) * 7
-  const days = Array.from({length:7}, (_,i) => new Date(noon + (shift + i) * 86400000))
-  const selected = dayKey(noon + offset * 86400000)
+  function pick(event, e) {
+    e.stopPropagation()
+    const box = section.current.getBoundingClientRect(), hit = e.currentTarget.getBoundingClientRect()
+    const right = hit.right + 8 + 260 < box.right
+    setPicked({ event, top: Math.min(hit.top - box.top, box.height - 150), left: right ? hit.right - box.left + 8 : undefined, right: right ? undefined : box.right - hit.left + 8 })
+  }
+
   const agenda = remote || local
-  const rows = (agenda?.rows || []).filter(e => e.day <= selected && (e.day === selected || dayKey(Math.max(e.start, e.end - 1)) >= selected))
-  const upcoming = (agenda?.rows || []).find(e => e.day > selected)
-  const lastUpdated = agenda?.fetchedAt && dateFormat(new Date(agenda.fetchedAt), {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
-  return <section className="calendar" aria-label="Household calendar">
-    <header className="cal-head"><div><span className="eyebrow">iCloud agenda</span><h2>Calendar</h2></div>
-      <div className="cal-controls"><button className="today" onClick={() => setOffset(0)}>Today</button>
-        <button className="icon-btn" aria-label="Previous week" disabled={shift <= -7} onClick={() => setOffset(shift - 7)}><ChevronLeft/></button>
-        <button className="icon-btn" aria-label="Next week" disabled={shift >= 35} onClick={() => setOffset(shift + 7)}><ChevronRight/></button>
-        <button className="icon-btn" aria-label="Calendar settings" onClick={showSettings}><Settings2/></button></div></header>
-    <div className="week" aria-label="Select day">{days.map((d,i) => <button key={dayKey(d)} onClick={() => setOffset(shift+i)} aria-pressed={offset === shift+i} aria-label={dateFormat(d,{weekday:'long', month:'long',day:'numeric'})}><span>{dateFormat(d,{weekday:'short'})}</span><b>{dateFormat(d,{day:'numeric'})}</b></button>)}</div>
-    <div className="agenda-body">{!agenda ? <div className="empty"><div className="cal-icon"><CalendarDays/></div><div><strong>Connect your calendars</strong><p>Add your iCloud calendars to the Skylight.</p></div><button className="quiet" onClick={showSettings}>Set up</button></div> :
-      rows.length ? <ul className="events">{rows.map((e,i) => <li key={i}><time>{e.allDay ? 'All day' : e.day < selected ? 'Continues' : dateFormat(e.start,{hour:'numeric',minute:'2-digit'})}</time><span>{e.title}{e.calendar && <small className="event-calendar">{e.calendar}</small>}</span></li>)}</ul> :
-      <div className="empty"><CalendarDays size={24}/><div><strong>No events for this day</strong><p>{upcoming ? 'Next · ' + dateFormat(upcoming.start,{weekday:'short',month:'short',day:'numeric'}) + ' · ' + upcoming.title : 'No upcoming events in this snapshot.'}</p></div></div>}
+  const rows = agenda?.rows || []
+  const days = weekDays(today, week)
+  const color = colorFor(rows)
+  const bars = allDayBars(rows, days)
+  const blocks = timedBlocks(rows, days)
+  const lanes = Math.min(MAX_LANES, Math.max(1, ...bars.map(b => b.lane + 1)))
+  const hidden = days.map((_, i) => bars.filter(b => b.lane >= MAX_LANES && b.from <= i && b.to >= i).length)
+  const todayCol = days.indexOf(today)
+  const first = noonOf(days[0]), last = noonOf(days[6])
+  const sameMonth = dateFormat(first, {month:'long'}) === dateFormat(last, {month:'long'})
+  const delayed = syncIssue || (remote && +now - Date.parse(remote.fetchedAt) > 7200000)
+  const shade = event => darkShades(color(event))
+  const nudge = () => { touched.current = Date.now() }
+
+  return <section className="calendar" aria-label="Household calendar" ref={section} onPointerDown={() => { nudge(); setPicked(null) }} onWheel={nudge}>
+    <header className="cal-head">
+      <h2>{sameMonth ? <><b>{dateFormat(first, {month:'long'})}</b> {dateFormat(first, {year:'numeric'})}</>
+        : <><b>{dateFormat(first, {month:'short'})} – {dateFormat(last, {month:'short'})}</b> {dateFormat(last, {year:'numeric'})}</>}</h2>
+      <div className="cal-tools">
+        {delayed && <span className="cal-note">Update delayed</span>}
+        {!remote && <button className="cal-icon" aria-label="Calendar settings" onClick={showSettings}><Settings2/></button>}
+        <div className="cal-nav">
+          <button aria-label="Previous week" disabled={week <= -1} onClick={() => setWeek(week - 1)}><ChevronLeft/></button>
+          <button onClick={() => { setWeek(0); scrollToNow(true) }}>Today</button>
+          <button aria-label="Next week" disabled={week >= 3} onClick={() => setWeek(week + 1)}><ChevronRight/></button>
+        </div>
+      </div>
+    </header>
+    <div className="wk-days">
+      <span/>
+      {days.map((key, i) => <div key={key} className={'wk-day' + (i === 0 || i === 6 ? ' weekend' : '') + (key === today ? ' today' : '')}>
+        {dateFormat(noonOf(key), {weekday:'short'})} <b>{dateFormat(noonOf(key), {day:'numeric'})}</b>
+      </div>)}
     </div>
-    {agenda && <div className="agenda-source">{remote ? 'iCloud sync' : 'Imported snapshot'}{lastUpdated && ' · ' + lastUpdated}{syncIssue || (remote && +now - Date.parse(remote.fetchedAt) > 7200000) ? ' · Update delayed' : ''}</div>}
+    <div className="wk-allday" style={{'--lanes': lanes}}>
+      <span>all-day</span>
+      {days.map((key, i) => <div key={key} className={'wk-col' + (i === 0 || i === 6 ? ' weekend' : '')} style={{gridColumn: i + 2}}>
+        {hidden[i] > 0 && <em>{hidden[i]} more</em>}
+      </div>)}
+      {bars.filter(b => b.lane < MAX_LANES).map(b => { const s = shade(b.event)
+        return <button key={b.event.title + b.event.start + b.lane} className="wk-bar" onClick={e => pick(b.event, e)}
+          style={{gridColumn: `${b.from + 2} / ${b.to + 3}`, gridRow: b.lane + 1, background: s.fill, color: s.text, borderColor: s.bar}}>{b.event.title}</button>
+      })}
+      {!agenda && <p className="wk-empty">No calendars connected</p>}
+    </div>
+    <div className="wk-scroll" ref={scroller}>
+      <div className="wk-grid">
+        <div className="wk-hours">{Array.from({length:23}, (_, i) => i + 1).map(h =>
+          <span key={h} style={{top: `${h / 24 * 100}%`}} hidden={todayCol >= 0 && Math.abs(h * 60 - nowMinutes) < 14}>{hourLabel(h)}</span>)}
+          {todayCol >= 0 && <span className="wk-now-label" style={{top: `${nowMinutes / 1440 * 100}%`}}>{timeLabel(now)}</span>}
+        </div>
+        {blocks.map((list, i) => <div key={days[i]} className={'wk-col' + (i === 0 || i === 6 ? ' weekend' : '')}>
+          {list.map(b => { const s = shade(b.event), tall = b.bottom - b.top >= 40
+            return <button key={b.event.title + b.event.start} className={'wk-event' + (tall ? '' : ' short')} onClick={e => pick(b.event, e)}
+              style={{top: `${b.top / 1440 * 100}%`, height: `${(b.bottom - b.top) / 1440 * 100}%`, left: `${b.col / b.cols * 100}%`, width: `${100 / b.cols}%`, background: s.fill, color: s.text, borderColor: s.bar}}>
+              <b>{b.event.title}</b>{!b.continued && <span>{timeLabel(b.event.start)}</span>}
+            </button>
+          })}
+          {i === todayCol && <div className="wk-now" style={{top: `${nowMinutes / 1440 * 100}%`}}/>}
+        </div>)}
+      </div>
+    </div>
+    {picked && <div className="wk-pop" style={{top: picked.top, left: picked.left, right: picked.right}} onPointerDown={e => e.stopPropagation()}>
+      <h3>{picked.event.title}</h3>
+      {picked.event.calendar && <p className="wk-pop-cal"><i style={{background: color(picked.event)}}/>{picked.event.calendar}</p>}
+      <p>{picked.event.allDay
+        ? (picked.event.day === dayKey(picked.event.end - 1) ? dateFormat(picked.event.start, {weekday:'long', month:'long', day:'numeric'}) + ' · All day'
+          : dateFormat(picked.event.start, {month:'short', day:'numeric'}) + ' – ' + dateFormat(picked.event.end - 1, {month:'short', day:'numeric'}) + ' · All day')
+        : dateFormat(picked.event.start, {weekday:'long', month:'long', day:'numeric'})}</p>
+      {!picked.event.allDay && <p>{timeLabel(picked.event.start)} to {dayKey(picked.event.start) === dayKey(picked.event.end) ? timeLabel(picked.event.end)
+        : dateFormat(picked.event.end, {month:'short', day:'numeric'}) + ', ' + timeLabel(picked.event.end)}</p>}
+    </div>}
     <dialog ref={dialog} onCancel={() => setOpen(false)} onClose={() => setOpen(false)}><header><h2>Calendar settings</h2><button className="icon-btn" aria-label="Close settings" onClick={() => setOpen(false)}><X/></button></header>
       <div className="import-block"><h3>Synced iCloud calendars</h3><p>Connect the Skylight to your Mac over USB and open the calendar setup tool to add or remove read-only iCloud links. The Skylight refreshes them over Wi-Fi every 15 minutes.</p></div>
       <div className="import-block"><h3>Import an iCloud snapshot</h3><p>In Apple Calendar on your Mac, select a calendar and choose File → Export → Export. Open the .ics file on this display. Imported events stay in this browser and can be refreshed by importing again.</p>
