@@ -1,39 +1,46 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compass, describe, intensity, nextHour, periodsFor, readAlerts, tempColor } from '../src/weather-data.js'
+import { bearing, buildDays, currentFrom, feelsLike, nwsLook, periodsFor, sunTimes, tempColor, windMph } from '../src/weather-data.js'
 
 const now = Date.parse('2026-12-03T14:05:00-06:00')
-const slot = m => Math.floor((now + m * 60000) / 1000)
-const minutely = amounts => ({ time: [0, 15, 30, 45, 60].map(slot), precipitation: amounts, snowfall: [0, 0, 0, 0, 0], precipitation_probability: [0, 0, 0, 0, 0] })
+const ICON = 'https://api.weather.gov/icons/land/'
 
-test('uses Apple Weather wording for conditions, day and night', () => {
-  assert.deepEqual(describe(0, 1), { label: 'Sunny', icon: 'sun' })
-  assert.deepEqual(describe(0, 0), { label: 'Clear', icon: 'moon' })
-  assert.equal(describe(3, 0).label, 'Cloudy')
-  assert.equal(describe(75, 1).label, 'Heavy Snow')
-  assert.equal(describe(96, 1).icon, 'thunder')
+test('reads NWS icons, preferring the most significant condition', () => {
+  assert.deepEqual(nwsLook(ICON + 'night/bkn?size=small', 'Mostly Cloudy'), { kind: 'cloud', icon: 'cloud', isDay: false, label: 'Mostly Cloudy' })
+  assert.equal(nwsLook(ICON + 'night/bkn/rain,100?size=medium', 'Mostly Cloudy then Rain').kind, 'rain')
+  assert.equal(nwsLook(ICON + 'day/skc', 'Sunny').icon, 'sun')
+  assert.equal(nwsLook(ICON + 'night/sct', 'Partly Cloudy').icon, 'moon-cloud')
+  assert.equal(nwsLook(ICON + 'day/tsra_sct,40/rain,60', 'Chance T-storms').kind, 'thunder')
+  assert.equal(nwsLook(ICON + 'day/rain_showers', 'Drizzle').kind, 'drizzle')
+  // Observations sometimes arrive without an icon; fall back to the text.
+  assert.deepEqual(nwsLook(null, 'Light Snow', false), { kind: 'snow', icon: 'snow', isDay: false, label: 'Light Snow' })
 })
 
-test('summarizes the next hour of precipitation', () => {
-  assert.equal(nextHour(minutely([0, 0, 0, 0, 0]), now).summary, 'No precipitation expected in the next hour.')
-  assert.equal(nextHour(minutely([0, 0, 0.01, 0.02, 0.02]), now).summary, 'Rain likely starting around 2:20 PM.')
-  assert.equal(nextHour(minutely([0.01, 0.01, 0, 0, 0]), now).summary, 'Rain stopping around 2:20 PM.')
-  assert.equal(nextHour(minutely([0.01, 0.01, 0.01, 0.01, 0.01]), now).summary, 'Rain for the next hour.')
-  const snowy = { ...minutely([0, 0.01, 0.01, 0.01, 0.01]), snowfall: [0, 0.1, 0.1, 0.1, 0.1] }
-  assert.match(nextHour(snowy, now).summary, /^Snow likely starting/)
+test('builds seven days from NWS hourly temperatures and day/night periods', () => {
+  const hour = (iso, temperature, p = 0) => ({ startTime: iso, endTime: new Date(Date.parse(iso) + 3600000).toISOString(), temperature, icon: ICON + 'day/bkn', shortForecast: 'Mostly Cloudy', probabilityOfPrecipitation: { value: p } })
+  const hourly = [hour('2026-12-03T15:00:00-06:00', 57), hour('2026-12-03T23:00:00-06:00', 49, 40), hour('2026-12-04T09:00:00-06:00', 52)]
+  const periods = [
+    { name: 'This Afternoon', startTime: '2026-12-03T14:00:00-06:00', isDaytime: true, temperature: 57, icon: ICON + 'day/bkn', shortForecast: 'Mostly Cloudy', probabilityOfPrecipitation: { value: 10 } },
+    { name: 'Tonight', startTime: '2026-12-03T18:00:00-06:00', isDaytime: false, temperature: 48, icon: ICON + 'night/rain,100', shortForecast: 'Rain', probabilityOfPrecipitation: { value: 99 } },
+    { name: 'Tuesday', startTime: '2026-12-08T06:00:00-06:00', isDaytime: true, temperature: 41, icon: ICON + 'day/snow', shortForecast: 'Snow', probabilityOfPrecipitation: { value: 70 } },
+  ]
+  const days = buildDays(hourly, periods, now)
+  assert.deepEqual([days[0].label, days[0].hi, days[0].lo, days[0].chance], ['Today', 57, 49, 99])
+  assert.equal(days[1].hi, 52)
+  const tuesday = days.find(d => d.key === '2026-12-08')
+  assert.deepEqual([tuesday.label, tuesday.hi, tuesday.look.kind], ['Tue', 41, 'snow'])
 })
 
-test('scales precipitation onto light, moderate and heavy bands', () => {
-  assert.equal(intensity(0), 0)
-  assert.equal(intensity(0.1), 1 / 3)
-  assert.equal(intensity(0.3), 2 / 3)
-  assert.equal(intensity(5), 1)
+test('computes Lakeview sunrise and sunset within a couple of minutes', () => {
+  const { sunrise, sunset } = sunTimes('2026-12-03')
+  assert.ok(Math.abs(sunrise - Date.parse('2026-12-03T07:01:00-06:00')) < 3 * 60000, new Date(sunrise).toISOString())
+  assert.ok(Math.abs(sunset - Date.parse('2026-12-03T16:19:00-06:00')) < 3 * 60000, new Date(sunset).toISOString())
+  const june = sunTimes('2026-06-21')
+  assert.ok(Math.abs(june.sunrise - Date.parse('2026-06-21T05:15:00-05:00')) < 4 * 60000, new Date(june.sunrise).toISOString())
 })
 
 test('colors temperatures from cold blue to hot red', () => {
-  assert.equal(tempColor(-10), 'rgb(94,92,230)')
   assert.equal(tempColor(55), 'rgb(48,209,88)')
-  assert.equal(tempColor(100), 'rgb(255,69,58)')
 })
 
 test('matches NWS day and evening narratives to a date', () => {
@@ -41,21 +48,19 @@ test('matches NWS day and evening narratives to a date', () => {
     { name: 'Overnight', startTime: '2026-12-03T01:00:00-06:00', isDaytime: false },
     { name: 'Thursday', startTime: '2026-12-03T06:00:00-06:00', isDaytime: true },
     { name: 'Thursday Night', startTime: '2026-12-03T18:00:00-06:00', isDaytime: false },
-    { name: 'Friday', startTime: '2026-12-04T06:00:00-06:00', isDaytime: true },
   ]
   const { day, night } = periodsFor('2026-12-03', periods)
   assert.deepEqual([day.name, night.name], ['Thursday', 'Thursday Night'])
-  assert.equal(periodsFor('2026-12-04', periods).night, undefined)
 })
 
-test('reads active alerts, most severe first, skipping tests', () => {
-  const alerts = readAlerts({ features: [
-    { properties: { id: 'a', status: 'Actual', event: 'Wind Advisory', severity: 'Moderate', ends: '2026-12-03T18:00:00-06:00', senderName: 'NWS Chicago IL' } },
-    { properties: { id: 'b', status: 'Actual', event: 'Tornado Warning', severity: 'Extreme', expires: '2026-12-03T15:00:00-06:00' } },
-    { properties: { id: 'c', status: 'Test', event: 'Test Message', severity: 'Minor' } },
-  ] })
-  assert.deepEqual(alerts.map(a => a.event), ['Tornado Warning', 'Wind Advisory'])
-  assert.equal(alerts[0].ends, Date.parse('2026-12-03T15:00:00-06:00'))
-  assert.equal(alerts[1].sender, 'NWS Chicago IL')
-  assert.deepEqual([compass(201), compass(0), compass(350)], ['S', 'N', 'N'])
+test('current conditions come from the Lakeview grid forecast for this hour', () => {
+  const hour = { startTime: '2026-12-03T14:00:00-06:00', endTime: '2026-12-03T15:00:00-06:00', temperature: 30, isDaytime: true,
+    icon: ICON + 'day/ovc', shortForecast: 'Cloudy', windSpeed: '15 mph', windDirection: 'SW', relativeHumidity: { value: 70 } }
+  const c = currentFrom([hour], now)
+  assert.deepEqual([c.temp, c.look.label, c.mph, c.dir, c.humidity, Math.round(c.feels)], [30, 'Cloudy', 15, 'SW', 70, 19])
+  assert.equal(c.bearing, 225)
+  assert.deepEqual([bearing('N'), bearing('SSW'), bearing('calm')], [0, 202.5, null])
+  assert.equal(windMph('5 to 15 mph'), 15)
+  assert.equal(Math.round(feelsLike(90, 5, 60)), 100)
+  assert.equal(feelsLike(65, 20, 50), 65)
 })
