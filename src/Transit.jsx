@@ -21,8 +21,10 @@ export default function Transit({ now }) {
       const { rows, message } = board(data, station, +now)
       return <div className={'tracker ' + station.feed} key={station.id} style={{ '--slots': station.slots }}>
         <h2>{station.badge && <RouteCell route={station.badge}/>}{station.name}</h2>
-        <ol>{rows ? rows.map(r => <li key={r.route + (r.run || r.stop) + r.due} className={'line-' + r.route}>
-          <span className="ea-title"><span>{r.line}{r.run ? ' #' + r.run : ''} to</span><b>{r.dest}</b></span>
+        {/* Keys must be unique: two buses due the same minute at one stop once shared a key, and React then left
+            stale rows behind on every refresh. */}
+        <ol>{rows ? rows.map((r, i) => <li key={i} className={'line-' + r.route}>
+          <span className="ea-title"><span>{r.line}{r.run ? ' #' + r.run : ''}{r.dir ? ' ' + r.dir : ''} to</span><b>{r.dest}</b></span>
           <span className="ea-time"><b>{r.time.big}</b>{r.time.unit && ' ' + r.time.unit}</span>
           <LiveIcon/>
         </li>) : <li className="ea-message">{message}</li>}</ol>

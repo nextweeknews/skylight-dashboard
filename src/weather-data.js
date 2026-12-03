@@ -129,6 +129,29 @@ export function currentFrom(hourly = [], now) {
     dir: h.windDirection, bearing: bearing(h.windDirection), humidity }
 }
 
+const compact = text => text.replace(' ', '')
+
+/**
+ * Apple Weather's hourly strip: "Now", then the next hours from the NWS grid, with sunrise and sunset slotted in
+ * at their minute.
+ */
+export function hoursFrom(hourly = [], now, count = 24) {
+  const start = hourly.findIndex(p => Date.parse(p.endTime) > now)
+  if (start < 0) return []
+  const hours = hourly.slice(start, start + count)
+  const items = hours.map((h, i) => {
+    const t = Date.parse(h.startTime)
+    return { at: i ? t : now, label: i ? compact(at(t, { hour: 'numeric' })) : 'Now', look: nwsLook(h.icon, h.shortForecast, h.isDaytime), temp: h.temperature, chance: pop(h) }
+  })
+  const end = Date.parse(hours[hours.length - 1].endTime)
+  for (const key of [dayKey(now), dayKey(now + DAY)]) {
+    for (const [sun, t] of Object.entries(sunTimes(key))) {
+      if (t > now && t < end) items.push({ at: t, label: compact(at(t, { hour: 'numeric', minute: '2-digit' })), sun })
+    }
+  }
+  return items.sort((a, b) => a.at - b.at)
+}
+
 /** NOAA's sunrise equation: sunrise and sunset (epoch ms) for a Chicago date at Lakeview. */
 export function sunTimes(key, lat = LATITUDE, lon = LONGITUDE) {
   const rad = Math.PI / 180

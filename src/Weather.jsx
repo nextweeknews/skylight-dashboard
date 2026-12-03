@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Droplets, Thermometer, Wind, X } from 'lucide-react'
+import { CalendarDays, Clock, Thermometer, X } from 'lucide-react'
 import WeatherIcon from './WeatherIcon'
 import WeatherScene from './WeatherScene'
 import { zone } from './agenda-data'
-import { NWS_FORECAST, NWS_HOURLY, buildDays, clockTime, currentFrom, periodsFor, sky, sunTimes, tempColor } from './weather-data'
+import { NWS_FORECAST, NWS_HOURLY, buildDays, clockTime, currentFrom, hoursFrom, periodsFor, sky, sunTimes, tempColor } from './weather-data'
 
 const hourlyKey = 'lakeview-board.nws-hourly.v1'
 const forecastKey = 'lakeview-board.nws-forecast.v1'
@@ -48,7 +48,12 @@ export default function Weather({ now }) {
   const [dailyFeed] = usePolled(NWS_FORECAST, 30 * 60000, { headers: geo, accept: hasPeriods, initial: readStored(forecastKey, hasPeriods), store: forecastKey })
   const [detail, setDetail] = useState(null)
   const touched = useRef(0)
-  useEffect(() => { if (Date.now() - touched.current >= IDLE) setDetail(null) }, [+now])
+  const strip = useRef(null)
+  useEffect(() => {
+    if (Date.now() - touched.current < IDLE) return
+    setDetail(null)
+    if (strip.current) strip.current.scrollLeft = 0
+  }, [+now])
   const nudge = () => { touched.current = Date.now() }
 
   const t = +now
@@ -57,16 +62,15 @@ export default function Weather({ now }) {
   const cur = currentFrom(hourly, t)
   const look = cur?.look || { kind: 'cloud', icon: 'cloud', isDay: true, label: '' }
   const days = buildDays(hourly, periods, t)
+  const hours = hoursFrom(hourly, t)
   const stale = hourlyFeed && t - hourlyFeed.saved > 2 * 3600000
 
   const known = days.filter(d => Number.isFinite(d.lo) && Number.isFinite(d.hi))
   const low = Math.min(...known.map(d => d.lo)), high = Math.max(...known.map(d => d.hi))
   const pos = v => `${(v - low) / Math.max(1, high - low) * 100}%`
   const [clock, meridiem] = fmt(now, { hour: 'numeric', minute: '2-digit' }).split(' ')
-  const feelsNote = !cur ? '' : cur.feels < cur.temp - 1 ? 'Wind is making it feel colder.'
-    : cur.feels > cur.temp + 1 ? 'Humidity is making it feel warmer.' : 'Similar to the actual temperature.'
 
-  return <section className="weather" aria-label="Lakeview weather" style={{ background: sky(look.kind, look.isDay) }} onPointerDown={nudge}>
+  return <section className="weather" aria-label="Lakeview weather" style={{ background: sky(look.kind, look.isDay) }} onPointerDown={nudge} onWheel={nudge}>
     <WeatherScene kind={look.kind} isDay={look.isDay}/>
 
     <div className="wx-card wx-days">
@@ -91,23 +95,25 @@ export default function Weather({ now }) {
       </div>
       <time className="wx-clock">{clock}<small>{meridiem}</small></time>
 
-      <div className="wx-tiles">
-        <div className="wx-card wx-tile">
-          <h3><Thermometer/>Feels Like</h3>
-          <strong>{deg(cur?.feels)}</strong>
-          <p>{feelsNote}</p>
-        </div>
-        <div className="wx-card wx-tile wx-wind">
-          <h3><Wind/>Wind</h3>
-          <div className="wx-wind-body">
-            <dl><div><dt>Wind</dt><dd>{cur ? (cur.mph ? cur.mph + ' mph' : 'Calm') : '—'}</dd></div><div><dt>Direction</dt><dd>{cur?.mph && cur.bearing != null ? `${Math.round(cur.bearing)}° ${cur.dir}` : '—'}</dd></div></dl>
+      <div className="wx-row">
+        <div className="wx-card wx-now">
+          <h3><Thermometer/>Current Conditions</h3>
+          <div className="wx-now-body">
+            <dl>
+              <div><dt>Feels Like</dt><dd>{deg(cur?.feels)}</dd></div>
+              <div><dt>Humidity</dt><dd>{cur?.humidity != null ? cur.humidity + '%' : '—'}</dd></div>
+            </dl>
             <Compass from={cur?.mph ? cur.bearing : null} mph={cur?.mph ?? 0}/>
           </div>
         </div>
-        <div className="wx-card wx-tile">
-          <h3><Droplets/>Humidity</h3>
-          <strong>{cur?.humidity != null ? cur.humidity + '%' : '—'}</strong>
-          <p>{cur ? `Feels like ${deg(cur.feels)}.` : ''}</p>
+        <div className="wx-card wx-hours">
+          <h3><Clock/>Hourly Forecast</h3>
+          <ol ref={strip}>{hours.map(h => <li key={h.at + (h.sun || '')} className={h.sun ? 'wx-sun' : ''}>
+            <span>{h.label}</span>
+            <span className="wx-dicon"><WeatherIcon name={h.sun || h.look.icon} label={h.sun ? (h.sun === 'sunrise' ? 'Sunrise' : 'Sunset') : h.look.label}/>{!h.sun && h.chance >= 20 && <em>{h.chance}%</em>}</span>
+            <b>{h.sun ? (h.sun === 'sunrise' ? 'Sunrise' : 'Sunset') : deg(h.temp)}</b>
+          </li>)}
+            {!hours.length && <li className="wx-empty">{hourlyFailed ? 'Forecast unavailable' : 'Loading…'}</li>}</ol>
         </div>
       </div>
     </div>

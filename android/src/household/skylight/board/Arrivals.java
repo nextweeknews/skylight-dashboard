@@ -134,11 +134,14 @@ final class Arrivals {
         List<JSONObject> rows = new ArrayList<>();
         for (int i = 0; i < prd.length(); i++) {
             JSONObject p = prd.getJSONObject(i);
-            String route = p.optString("rt");
-            if (!route.matches("8|76")) continue;
+            String route = p.optString("rt"), countdown = p.optString("prdctdn");
+            // "D" rows are departure estimates from a terminal, not buses on their way to this stop.
+            if (!route.matches("8|76") || "D".equals(p.optString("typ"))) continue;
             rows.add(new JSONObject().put("route", route).put("stop", p.optString("stpid")).put("dest", p.optString("des"))
+                .put("vehicle", p.optString("vid")).put("heading", p.optString("rtdir").toLowerCase(Locale.ROOT))
                 .put("due", LocalDateTime.parse(p.getString("prdtm"), BUS_TIME).atZone(CHICAGO).toInstant().toEpochMilli())
-                .put("delayed", p.optBoolean("dly") || "DLY".equals(p.optString("prdctdn"))));
+                .put("approaching", "DUE".equals(countdown))
+                .put("delayed", p.optBoolean("dly") || "DLY".equals(countdown)));
         }
         return rows;
     }
@@ -151,7 +154,7 @@ final class Arrivals {
     /** Minutes from a tracker page countdown, or -1 for "Delayed". */
     private static long minutes(String time) throws IOException {
         String t = time.toLowerCase(Locale.ROOT);
-        if (t.startsWith("due")) return 0;
+        if (t.startsWith("due") || t.startsWith("approaching")) return 0;
         if (t.startsWith("delayed") || t.startsWith("dly")) return -1;
         Matcher m = MINUTES.matcher(t);
         if (!m.find()) throw new IOException("Unrecognized countdown");

@@ -129,9 +129,9 @@ export default function Calendar({ now }) {
       {days.map((key, i) => <div key={key} className={'wk-col' + (i === 0 || i === 6 ? ' weekend' : '')} style={{gridColumn: i + 2}}>
         {hidden[i] > 0 && <em>{hidden[i]} more</em>}
       </div>)}
-      {bars.filter(b => b.lane < MAX_LANES).map(b => { const s = shade(b.event)
-        return <button key={b.event.title + b.event.start + b.lane} className="wk-bar" onClick={e => pick(b.event, e)}
-          style={{gridColumn: `${b.from + 2} / ${b.to + 3}`, gridRow: b.lane + 1, background: s.fill, color: s.text, borderColor: s.bar}}>{b.event.title}</button>
+      {bars.filter(b => b.lane < MAX_LANES).map((b, n) => { const s = shade(b.event)
+        return <button key={n} className="wk-bar" onClick={e => pick(b.event, e)}
+          style={{gridColumn: `${b.from + 2} / ${b.to + 3}`, gridRow: b.lane + 1, background: s.fill, color: s.text, '--bar': s.bar}}>{b.event.title}</button>
       })}
       {!agenda && <p className="wk-empty">No calendars connected</p>}
     </div>
@@ -142,9 +142,9 @@ export default function Calendar({ now }) {
           {todayCol >= 0 && <span className="wk-now-label" style={{top: `${nowMinutes / 1440 * 100}%`}}>{timeLabel(now)}</span>}
         </div>
         {blocks.map((list, i) => <div key={days[i]} className={'wk-col' + (i === 0 || i === 6 ? ' weekend' : '')}>
-          {list.map(b => { const s = shade(b.event), tall = b.bottom - b.top >= 40
-            return <button key={b.event.title + b.event.start} className={'wk-event' + (tall ? '' : ' short')} onClick={e => pick(b.event, e)}
-              style={{top: `${b.top / 1440 * 100}%`, height: `${(b.bottom - b.top) / 1440 * 100}%`, left: `${b.col / b.cols * 100}%`, width: `${100 / b.cols}%`, background: s.fill, color: s.text, borderColor: s.bar}}>
+          {list.map((b, n) => { const s = shade(b.event), tall = b.bottom - b.top >= 40
+            return <button key={n} className={'wk-event' + (tall ? '' : ' short')} onClick={e => pick(b.event, e)}
+              style={{top: `${b.top / 1440 * 100}%`, height: `${(b.bottom - b.top) / 1440 * 100}%`, left: `${b.col / b.cols * 100}%`, width: `${100 / b.cols}%`, background: s.fill, color: s.text, '--bar': s.bar}}>
               <b>{b.event.title}</b>{!b.continued && <span>{timeLabel(b.event.start)}</span>}
             </button>
           })}

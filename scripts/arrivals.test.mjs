@@ -24,6 +24,33 @@ test('splits buses by route for each stop header', () => {
   assert.deepEqual(board(data([]), mildred, now).rows.map(r => r.line), ['#76 Diversey'])
 })
 
+test('combines both sides of a corner, soonest first, at most four buses with their direction', () => {
+  const bus = (stop, m, vehicle, dest) => ({ route: '8', stop, dest, due: min(m), vehicle, delayed: false })
+  const rows = [
+    bus('5963', 9, '1301', 'Waveland/Broadway'), bus('5765', 2, '1402', '79th'), bus('5963', 17, '1303', 'Waveland/Broadway'),
+    bus('5765', 8, '1404', '79th'), bus('5765', 8, '1405', '79th'), bus('5963', 23, '1306', 'Waveland/Broadway'),
+    bus('9999', 3, '1407', 'Elsewhere'), bus('5765', 8, '1404', '79th'),
+  ]
+  const shown = board({ buses: { at: now, rows } }, george, now).rows
+  assert.deepEqual(shown.map(r => [r.dir, r.time.big]), [['southbound', '2'], ['southbound', '8'], ['southbound', '8'], ['northbound', '9']])
+})
+
+test('shows a bus listed at both sides of the street once, on the side matching its direction', () => {
+  const rows = [
+    { route: '8', stop: '5765', dest: 'Waveland/Broadway', due: min(5), vehicle: '1301', heading: 'northbound' },
+    { route: '8', stop: '5963', dest: 'Waveland/Broadway', due: min(5), vehicle: '1301', heading: 'northbound' },
+    { route: '8', stop: '5765', dest: '79th', due: min(7) },
+    { route: '8', stop: '5963', dest: '79th', due: min(7) },
+  ]
+  const shown = board({ buses: { at: now, rows } }, george, now).rows
+  assert.deepEqual(shown.map(r => [r.dir, r.dest]), [['northbound', 'Waveland/Broadway'], ['southbound', '79th']])
+})
+
+test('places page-fallback buses by their direction word', () => {
+  const rows = [{ route: '76', stop: 'westbound', dest: 'Harlem', due: min(10) }, { route: '76', stop: 'eastbound', dest: 'Nature Museum', due: min(4) }]
+  assert.deepEqual(board({ buses: { at: now, rows } }, mildred, now).rows.map(r => r.dir), ['eastbound', 'westbound'])
+})
+
 test('drops trains that already left and reports empty stops', () => {
   assert.deepEqual(board(data([train('401', -2)]), wellington, now), { message: 'No tracked trains' })
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bearing, buildDays, currentFrom, feelsLike, nwsLook, periodsFor, sunTimes, tempColor, windMph } from '../src/weather-data.js'
+import { bearing, buildDays, currentFrom, feelsLike, hoursFrom, nwsLook, periodsFor, sunTimes, tempColor, windMph } from '../src/weather-data.js'
 
 const now = Date.parse('2026-12-03T14:05:00-06:00')
 const ICON = 'https://api.weather.gov/icons/land/'
@@ -63,4 +63,20 @@ test('current conditions come from the Lakeview grid forecast for this hour', ()
   assert.equal(windMph('5 to 15 mph'), 15)
   assert.equal(Math.round(feelsLike(90, 5, 60)), 100)
   assert.equal(feelsLike(65, 20, 50), 65)
+})
+
+test('lists the hourly strip from now, with sunset slotted in at its minute', () => {
+  const hourly = Array.from({ length: 30 }, (_, i) => {
+    const start = Date.parse('2026-12-03T14:00:00-06:00') + i * 3600000
+    return { startTime: new Date(start).toISOString(), endTime: new Date(start + 3600000).toISOString(), temperature: 40 - i, isDaytime: true,
+      icon: ICON + 'day/rain,30', shortForecast: 'Chance Rain', probabilityOfPrecipitation: { value: 30 } }
+  })
+  const items = hoursFrom(hourly, now)
+  assert.equal(items.filter(h => !h.sun).length, 24)
+  assert.deepEqual([items[0].label, items[0].temp, items[1].label, items[1].chance], ['Now', 40, '3PM', 30])
+  const sunset = items.findIndex(h => h.sun === 'sunset')
+  assert.match(items[sunset].label, /^4:\d\dPM$/)
+  assert.equal(items[sunset - 1].label, '4PM')
+  assert.ok(items.some(h => h.sun === 'sunrise'))
+  assert.deepEqual(hoursFrom([], now), [])
 })
