@@ -1,0 +1,32 @@
+name: Release dashboard to Skylight
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: skylight-dashboard-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test scripts/calendar.test.mjs
+      - run: scripts/bundle.sh "$GITHUB_SHA"
+      - name: Publish verified web bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="board-$GITHUB_SHA"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" board.zip --target "$GITHUB_SHA" --title "Lakeview Board ${GITHUB_SHA:0:8}" --generate-notes --latest
+          fi

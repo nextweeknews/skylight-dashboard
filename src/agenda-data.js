@@ -33,10 +33,12 @@ function millis(t, prop) {
   try { return wallTime(t, declared || zone) } catch { return wallTime(t, zone) }
 }
 
-export function readAgenda(text, now = new Date(), days = 45) {
+export function readAgenda(text, now = new Date(), days = 45, fallbackCalendar) {
   if (!/BEGIN:VCALENDAR/i.test(text) || text.length > 5_000_000) throw Error('Choose an iCalendar file under 5 MB.')
   const data = new ICAL.Component(ICAL.parse(text))
   if (data.name !== 'vcalendar') throw Error('This file does not contain an iCalendar calendar.')
+  ICAL.TimezoneService.reset()
+  const calendar = fallbackCalendar && String(data.getFirstPropertyValue('x-wr-calname') || data.getFirstPropertyValue('name') || fallbackCalendar).slice(0, 100)
   for (const component of data.getAllSubcomponents('vtimezone')) {
     const tz = new ICAL.Timezone(component)
     ICAL.TimezoneService.register(tz)
@@ -61,7 +63,7 @@ export function readAgenda(text, now = new Date(), days = 45) {
     const b = millis(end, e.component.getFirstProperty('dtend') || e.component.getFirstProperty('dtstart'))
     if (a >= max || Math.max(a, b) < min) return
     const key = e.uid + '|' + a
-    rows.set(key, { title: String(e.summary || 'Untitled event').slice(0, 240), start: a, end: Math.max(a, b),
+    rows.set(key, { ...(calendar ? { calendar } : {}), title: String(e.summary || 'Untitled event').slice(0, 240), start: a, end: Math.max(a, b),
       day: start.isDate ? datePart(start) : dayKey(a), allDay: Boolean(start.isDate) })
   }
   for (const e of primary) {

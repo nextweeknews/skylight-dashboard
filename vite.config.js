@@ -3,6 +3,6 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  base: '/skylight-dashboard/',
+  base: '/',
   build: { target: 'chrome109' },
 })
