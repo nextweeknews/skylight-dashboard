@@ -12,7 +12,8 @@ import org.json.*;
 
 /**
  * Live CTA predictions for Wellington and the two nearby bus stops. Schedule-based train estimates are dropped.
- * Until an API key is saved, that feed is read from CTA's public tracker pages instead (once a minute).
+ * Until an API key is saved, that feed is read from CTA's public tracker pages instead, every 15 seconds.
+ * The official APIs are polled every 30 seconds to stay well inside CTA's daily request limits.
  */
 final class Arrivals {
     private static final ZoneId CHICAGO = ZoneId.of("America/Chicago");
@@ -26,9 +27,9 @@ final class Arrivals {
     private static final Pattern RUN = Pattern.compile("[?&;]rn=(\\d+)");
     private static final Pattern BUS_ROW = Pattern.compile("class=\"routenumber\">#(\\d+).*?class=\"routedir\">(.*?)</span>.*?class=\"routedest\">\\s*to\\s*(.*?)</span>.*?class=\"esttime\">(.*?)</span>", Pattern.DOTALL);
     private static final Pattern MINUTES = Pattern.compile("(\\d+)\\s*min");
-    private static final long PAGE_INTERVAL = 55_000;
+    private static final long API_INTERVAL = 29_000;
     private JSONObject trains, buses;
-    private long pageCheck;
+    private long apiCheck;
     volatile byte[] response;
 
     Arrivals(Context ctx) throws JSONException {
@@ -59,15 +60,15 @@ final class Arrivals {
     synchronized void refresh() {
         String train = keys.getString("train", ""), bus = keys.getString("bus", "");
         long now = System.currentTimeMillis();
-        boolean pages = now - pageCheck >= PAGE_INTERVAL;
-        if (pages && (train.isEmpty() || bus.isEmpty())) pageCheck = now;
+        boolean api = now - apiCheck >= API_INTERVAL;
+        if (api) apiCheck = now;
         try {
-            if (!train.isEmpty()) trains = group(trains(train));
-            else if (pages) trains = group(trainPage(now));
+            if (train.isEmpty()) trains = group(trainPage(now));
+            else if (api) trains = group(trains(train));
         } catch (Exception ignored) { /* Clients age out the last result. */ }
         try {
-            if (!bus.isEmpty()) buses = group(buses(bus));
-            else if (pages) buses = group(busPage(now));
+            if (bus.isEmpty()) buses = group(busPage(now));
+            else if (api) buses = group(buses(bus));
         } catch (Exception ignored) { /* Clients age out the last result. */ }
         try { publish(); } catch (JSONException ignored) {}
     }

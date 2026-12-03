@@ -45,7 +45,7 @@ public final class HostService extends Service {
         }),2,900,TimeUnit.SECONDS);
         transit.scheduleWithFixedDelay(() -> {
             try { if(paired()!=null) arrivals.refresh(); } catch(Exception ignored) {}
-        },3,30,TimeUnit.SECONDS);
+        },3,15,TimeUnit.SECONDS);
     }
     @Override public int onStartCommand(Intent i,int flags,int id) { return START_STICKY; }
 

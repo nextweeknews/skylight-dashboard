@@ -12,14 +12,14 @@ export default function Transit({ now }) {
         if (res.ok) { const value = await res.json(); if (active) setData(value) }
       } catch { /* Keep the last result; rows age out on their own. */ }
     }
-    load(); const timer = setInterval(load, 15000)
+    load(); const timer = setInterval(load, 5000)
     return () => { active = false; clearInterval(timer) }
   }, [])
   return <section className="transit" aria-label="CTA arrivals">
-    <CtaLogo/>
+    <header className="cta-head"><CtaLogo/><h1>Train &amp; Bus Tracker</h1></header>
     {stations.map(station => {
       const { rows, message } = board(data, station, +now)
-      return <div className="tracker" key={station.id} style={{ '--slots': station.slots }}>
+      return <div className={'tracker ' + station.feed} key={station.id} style={{ '--slots': station.slots }}>
         <h2>{station.name}</h2>
         <ol>{rows ? rows.map(r => <li key={r.route + (r.run || r.stop) + r.due} className={'line-' + r.route}>
           <span className="ea-title"><span>{r.line}{r.run ? ' #' + r.run : ''} to</span><b>{r.dest}</b></span>
