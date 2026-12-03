@@ -20,7 +20,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node --test scripts/calendar.test.mjs
+      - run: node --test scripts/*.test.mjs
       - run: scripts/bundle.sh "$GITHUB_SHA"
       - name: Publish verified web bundle
         env:

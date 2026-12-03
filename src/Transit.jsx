@@ -1,51 +1,44 @@
 import React, { useEffect, useState } from 'react'
-import { ArrowUpRight, BusFront, Maximize2, Minimize2, Radio, TrainFront } from 'lucide-react'
-import { stops, lines, boardUrl } from './stops'
+import { stations } from './stops'
+import { board } from './arrivals'
 
-export default function Transit({ expanded, setExpanded, now }) {
-  const [id, setId] = useState(() => { try { return localStorage.getItem('lakeview-board.stop') } catch { return null } })
-  const [status, setStatus] = useState(null)
-  const stop = stops.find(s => s.id === id) || stops[0]
-  const [frameWidth, setFrameWidth] = useState(0)
-  const [frameHeight, setFrameHeight] = useState(0)
-  const [host, setHost] = useState(null)
-  useEffect(() => {
-    if (!host) return
-    const obs = new ResizeObserver(([entry]) => { setFrameWidth(entry.contentRect.width); setFrameHeight(entry.contentRect.height) })
-    obs.observe(host); return () => obs.disconnect()
-  }, [host])
+export default function Transit({ now }) {
+  const [data, setData] = useState(null)
   useEffect(() => {
     let active = true
     const load = async () => {
       try {
-        const res = await fetch(import.meta.env.BASE_URL + 'data/status.json', {cache:'no-store'})
-        if (res.ok) { const value = await res.json(); if (active) setStatus(value) }
-      } catch { /* local status snapshot is optional */ }
+        const res = await fetch('/data/arrivals.json', { cache: 'no-store' })
+        if (res.ok) { const value = await res.json(); if (active) setData(value) }
+      } catch { /* Keep the last result; rows age out on their own. */ }
     }
-    load(); const timer = setInterval(load, 5 * 60000)
+    load(); const timer = setInterval(load, 15000)
     return () => { active = false; clearInterval(timer) }
   }, [])
-  function select(id) {
-    setId(id)
-    try { localStorage.setItem('lakeview-board.stop', id) } catch { /* optional */ }
-  }
-  const fresh = status && +now - Date.parse(status.fetchedAt) < 2 * 3600000
-  const scale = Math.min(1, frameWidth / 760)
-  const wide = frameWidth > 0 && frameHeight > 0
-  return <section className="transit" aria-label="Transit departures">
-    <header className="transit-head"><div className="brand"><i aria-hidden="true"><b/><b/><b/></i>Lakeview Board</div>
-      <button className="icon-btn dark" title={expanded ? 'Return to dashboard' : 'Full-screen transit'} aria-label={expanded ? 'Return to dashboard' : 'Full-screen transit'} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize2/> : <Maximize2/>}</button></header>
-    <nav className="stop-tabs" aria-label="Transit stop">{stops.map(s => {
-      const Icon = s.kind === 'rail' ? TrainFront : BusFront
-      return <button key={s.id} aria-pressed={s.id === stop.id} onClick={() => select(s.id)}><Icon size={17}/>{s.tab}</button>
-    })}</nav>
-    <div className="station"><h1>{stop.name}</h1>
-      <div className="routes">{stop.lines.map(id => <span className={'route route-' + id} key={id}><i/>{lines[id].short}</span>)}</div></div>
-    <div className="board-label"><span><Radio size={15}/> Live arrivals</span><a href={boardUrl(stop)} target="_blank" rel="noreferrer" aria-label="Open official CTA board"><ArrowUpRight size={17}/></a></div>
-    <div className="board-frame" ref={setHost}>{wide && <iframe title={stop.name + ' live CTA predictions'} key={stop.id} src={boardUrl(stop)} referrerPolicy="no-referrer" style={{width:frameWidth / scale, height:frameHeight / scale, transform:'scale(' + scale + ')'}}/>}</div>
-    <div className="transit-bottom"><div className="status-list">{stop.lines.map(id => <a key={id} href={lines[id].url} target="_blank" rel="noreferrer"><span><i className={'line-mark line-' + id}/>{lines[id].short}</span><span>{fresh && status.routes[id] ? status.routes[id] : 'Route status'} <ArrowUpRight size={12}/></span></a>)}</div>
-      {stop.note && <p>{stop.note}</p>}
-      <div className="cta-links">{stop.links.map(([title, url]) => <a href={url} key={url} target="_blank" rel="noreferrer">{title} <ArrowUpRight size={11}/></a>)}</div>
-    </div>
+  return <section className="transit" aria-label="CTA arrivals">
+    <CtaLogo/>
+    {stations.map(station => {
+      const { rows, message } = board(data, station, +now)
+      return <div className="tracker" key={station.id} style={{ '--slots': station.slots }}>
+        <h2>{station.name}</h2>
+        <ol>{rows ? rows.map(r => <li key={r.route + (r.run || r.stop) + r.due} className={'line-' + r.route}>
+          <span className="ea-title"><span>{r.line}{r.run ? ' #' + r.run : ''} to</span><b>{r.dest}</b></span>
+          <span className="ea-time"><b>{r.time.big}</b>{r.time.unit && ' ' + r.time.unit}</span>
+          <LiveIcon/>
+        </li>) : <li className="ea-message">{message}</li>}</ol>
+      </div>
+    })}
   </section>
 }
+
+// CTA's "real-time arrival" mark from transitchicago.com's Train Tracker.
+const LiveIcon = () => <svg className="ea-live" viewBox="0 0 20 20" aria-label="Tracked" role="img">
+  <path d="M7.7,18c0-3.1-2.5-5.6-5.6-5.7c-0.2,0-0.4,0-0.6-0.2c-0.3-0.3-0.3-0.7,0-1C1.6,11,1.7,11,1.9,10.9c0,0,0.1,0,0.1,0c3.9,0,7.1,3.2,7.1,7.1c0,0.4-0.3,0.7-0.7,0.7C8,18.7,7.7,18.4,7.7,18z M17.9,18C17.9,9.2,10.8,2.1,2,2.1c-0.4,0-0.7-0.3-0.7-0.7C1.3,1,1.6,0.7,2,0.7c9.5,0,17.3,7.7,17.3,17.3c0,0.4-0.3,0.7-0.7,0.7C18.2,18.7,17.9,18.4,17.9,18z"/>
+  <path d="M12.8,18C12.8,12.1,8,7.3,2.1,7.2c-0.3,0-0.6-0.1-0.7-0.4c-0.2-0.4,0-0.8,0.3-1c0,0-0.1,0,0.3-0.1c6.7,0,12.2,5.4,12.2,12.2c0,0.4-0.3,0.7-0.7,0.7C13.1,18.7,12.8,18.4,12.8,18z"/>
+</svg>
+
+// The CTA roundel as drawn in transitchicago.com's site header.
+const CtaLogo = () => <svg className="cta-logo" viewBox="0 0 50 50" role="img" aria-label="CTA">
+  <path d="M32.4,27.7c0,0.8,0.8,0.9,1.3,0.8c0.9-0.2,1.9-1,2.1-2.7c-0.7,0.4-1.3,0.5-2,0.6C33.2,26.5,32.4,26.8,32.4,27.7z"/>
+  <path d="M25,3.5C13.1,3.5,3.5,13.1,3.5,25c0,11.9,9.6,21.5,21.5,21.5c11.9,0,21.5-9.6,21.5-21.5C46.5,13.1,36.9,3.5,25,3.5z M14.8,28.2c1.1,0,1.6-1,1.8-1.7h4c-0.7,3.2-2.7,4.8-5.8,4.8c-4.6,0-5.5-3.1-5.5-5.2c0-3.9,2.4-6.7,6.5-6.7c3,0,5.2,1.4,5.2,4.6h-4c0-0.5-0.1-0.9-0.3-1.1c-0.2-0.2-0.6-0.3-1-0.3c-1.8,0-2.3,2.5-2.3,3.5C13.4,27.2,13.6,28.2,14.8,28.2z M27.8,27.9L27.2,31c0,0-1,0-1.7,0.1c-0.9,0-2,0.1-2.7-0.3c-0.7-0.4-1-1.3-1-2.1c0-0.6,0.1-1,0.2-1.5l0.9-4.5h-1.8l0.6-2.6h1.8l0.7-3.3h4l-0.7,3.3h2.2l-0.6,2.6h-2l-0.7,3.5c0,0.2-0.1,0.7-0.1,1.1c0,0.3,0.4,0.6,0.7,0.6C27.6,27.9,27.9,27.9,27.8,27.9z M39.1,31h-4l0.2-1.2h0c-0.7,0.9-2.1,1.4-3.4,1.4c-1.9,0-3.5-0.9-3.5-3c0-3,2.1-4.1,5.3-4.3c1.2-0.1,3.1-0.4,3.2-1.2c0.2-0.8-0.7-0.8-1.4-0.8c-0.8,0.1-1.3,0.3-1.8,0.9h-3.9c1-2.6,2.9-3.5,5.6-3.5c2,0,5.3,0.3,5.3,3C40.7,24.1,39.1,31,39.1,31z"/>
+</svg>

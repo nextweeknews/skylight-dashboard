@@ -29,7 +29,7 @@ final class Site {
         }
         if (!files.containsKey("index.html") || !files.containsKey("parser.js") || !files.containsKey("version.json")) throw new IOException("Incomplete build");
         JSONObject info = new JSONObject(FilesAndNetwork.text(files.get("version.json")));
-        if (info.getInt("hostApi") != 1) throw new IOException("Host update required");
+        if (info.getInt("hostApi") != 2) throw new IOException("Host update required");
         version = info.getString("version");
         String html = FilesAndNetwork.text(files.get("index.html"));
         java.util.regex.Matcher paths = java.util.regex.Pattern.compile("(?:src|href)=\"/(assets/[^\"]+)\"").matcher(html);

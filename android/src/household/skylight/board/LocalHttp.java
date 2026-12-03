@@ -68,7 +68,7 @@ final class LocalHttp implements AutoCloseable {
             }
             byte[] data=null;
             if ("/data/calendar.json".equals(path)) data=host.agenda.response;
-            else if ("/data/status.json".equals(path)) data=host.routes;
+            else if ("/data/arrivals.json".equals(path)) data=host.arrivals.response;
             else if (path.equals("/") || path.equals("/index.html")) data=host.site.files.get("index.html");
             else if (path.equals("/version.json") || path.matches("/assets/[A-Za-z0-9._-]+")) data=host.site.files.get(path.substring(1));
             String type=path.endsWith(".json")?"application/json":path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":path.endsWith(".woff2")?"font/woff2":"text/html; charset=utf-8";
@@ -79,7 +79,7 @@ final class LocalHttp implements AutoCloseable {
         String status=code==200?"OK":code==403?"Forbidden":code==405?"Method Not Allowed":"Not Found";
         String headers="HTTP/1.1 "+code+" "+status+"\r\nContent-Type: "+type+"\r\nContent-Length: "+data.length+
             "\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin"+
-            "\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com; frame-src https://www.transitchicago.com https://www.ctabustracker.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n\r\n";
+            "\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n\r\n";
         out.write(headers.getBytes(StandardCharsets.US_ASCII));
         if(!head) out.write(data);
     }

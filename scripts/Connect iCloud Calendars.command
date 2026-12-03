@@ -35,12 +35,38 @@ def send(port, action, **fields):
     return result
 
 
+def connect_cta(port, feed):
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise RuntimeError("Open this setup tool in a local Terminal window.")
+    state = send(port, "status")
+    if not state["paired"]:
+        raise RuntimeError("The Skylight must be on its paired home Wi-Fi.")
+    name = "Bus Tracker" if feed == "bus" else "Train Tracker"
+    source = "ctabustracker.com" if feed == "bus" else "transitchicago.com/developers"
+    print("Connect the CTA", name, "API key to Lakeview Board (request one at " + source + ").")
+    print("Saved", name, "key:", "yes" if state.get(feed + "Key") else "no")
+    print("Paste the key and press Return. Nothing appears while you paste. Press Return alone to cancel.")
+    key = getpass.getpass(name + " API key: ").strip()
+    try:
+        if not key:
+            print("No change.")
+            return
+        print("Checking the key with CTA...")
+        send(port, "cta", **{feed: key})
+        print("Saved on the Skylight.", name, "arrivals now refresh every 30 seconds.")
+    finally:
+        del key
+
+
 def run():
     parser = argparse.ArgumentParser(description="Lakeview Board USB setup")
-    parser.add_argument("action", nargs="?", choices=["setup", "pair", "status", "update", "remove"], default="setup")
+    parser.add_argument("action", nargs="?", choices=["setup", "bus-key", "train-key", "pair", "status", "update", "remove"], default="setup")
     parser.add_argument("number", nargs="?", type=int)
     args = parser.parse_args()
     with channel() as port:
+        if args.action in ("bus-key", "train-key"):
+            connect_cta(port, args.action.split("-")[0])
+            return
         if args.action != "setup":
             if args.action == "remove" and not args.number:
                 parser.error("Provide the calendar number to remove.")

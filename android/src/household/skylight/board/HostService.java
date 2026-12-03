@@ -7,17 +7,17 @@ import android.net.LocalSocket;
 import android.os.IBinder;
 import java.io.*;
 import java.net.*;
-import java.time.Instant;
 import java.util.concurrent.*;
 import org.json.*;
 
 public final class HostService extends Service {
     volatile Site site;
     Agenda agenda;
-    volatile byte[] routes=FilesAndNetwork.bytes("{\"routes\":{}}");
+    Arrivals arrivals;
     private final ScheduledExecutorService network=Executors.newSingleThreadScheduledExecutor();
     private final ScheduledExecutorService background=Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService calendars=Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService transit=Executors.newSingleThreadScheduledExecutor();
     private volatile String pin;
     private volatile String updateStatus = "Waiting for first check";
     private LocalHttp loop, lan;
@@ -34,6 +34,7 @@ public final class HostService extends Service {
         try {
             site=Site.initial(this);
             agenda=new Agenda(this);
+            arrivals=new Arrivals(this);
             pin=getSharedPreferences("home",MODE_PRIVATE).getString("router","");
         } catch(Exception e) { stopSelf(); return; }
         network.scheduleWithFixedDelay(this::listeners,0,3,TimeUnit.SECONDS);
@@ -42,6 +43,9 @@ public final class HostService extends Service {
         background.scheduleWithFixedDelay(() -> calendars.execute(() -> {
             try { if(paired()!=null) agenda.refresh(site); } catch(Exception ignored) {}
         }),2,900,TimeUnit.SECONDS);
+        transit.scheduleWithFixedDelay(() -> {
+            try { if(paired()!=null) arrivals.refresh(); } catch(Exception ignored) {}
+        },3,30,TimeUnit.SECONDS);
     }
     @Override public int onStartCommand(Intent i,int flags,int id) { return START_STICKY; }
 
@@ -69,21 +73,6 @@ public final class HostService extends Service {
         } catch (Exception e) {
             updateStatus = "Kept current build (" + e.getClass().getSimpleName() + ")";
         }
-        try {
-            JSONObject statuses=new JSONObject();
-            for(String filter:new String[]{"type=rail","routeid=8,76"}) {
-                URL url=new URL("https://lapi.transitchicago.com/api/1.0/routes.aspx?"+filter+"&outputType=JSON");
-                JSONObject result=new JSONObject(FilesAndNetwork.text(FilesAndNetwork.fetch(url,500_000,u->u.getHost().equals("lapi.transitchicago.com"))));
-                Object entries=result.getJSONObject("CTARoutes").get("RouteInfo");
-                JSONArray list=entries instanceof JSONArray?(JSONArray)entries:new JSONArray().put(entries);
-                for(int i=0;i<list.length();i++) {
-                    JSONObject route=list.getJSONObject(i);
-                    String id=route.getString("ServiceId");
-                    if(id.matches("Brn|P|8|76")) statuses.put(id,route.getString("RouteStatus"));
-                }
-            }
-            routes=FilesAndNetwork.bytes(new JSONObject().put("fetchedAt",Instant.now().toString()).put("routes",statuses).toString());
-        } catch(Exception ignored) { /* The client labels stale route status. */ }
     }
     private void controls() {
         try(LocalServerSocket server=new LocalServerSocket("household.skylight.board.setup")) {
@@ -102,7 +91,7 @@ public final class HostService extends Service {
                         String raw=FilesAndNetwork.text(frame);
                         JSONObject req=new JSONObject(raw);
                         reply=calendars.submit(()->command(req)).get(100,TimeUnit.SECONDS);
-                    } catch(Exception e) { reply=new JSONObject().put("ok",false).put("error","Request failed. Check the selected calendar link and home Wi-Fi."); }
+                    } catch(Exception e) { reply=new JSONObject().put("ok",false).put("error","Request failed. Check the calendar link or CTA key you entered and the home Wi-Fi."); }
                     peer.getOutputStream().write(FilesAndNetwork.bytes(reply.toString()));
                 } catch(Exception ignored) { /* Isolate a disconnected setup client. */ }
             }
@@ -122,15 +111,20 @@ public final class HostService extends Service {
             agenda.add(request.getString("url"),site);
         } else if(action.equals("remove")) {
             agenda.remove(request.getInt("number"));
+        } else if(action.equals("cta")) {
+            if(paired()==null) throw new IOException("Away from home");
+            try { arrivals.save(request.optString("train").trim(),request.optString("bus").trim()); }
+            catch(IOException e) { return new JSONObject().put("ok",false).put("error",e.getMessage()); }
         } else if(action.equals("update")) {
             background.submit(this::update).get(95,TimeUnit.SECONDS);
         } else if(!action.equals("status")) throw new IOException("Unknown action");
         HomeNetwork n=paired();
         return new JSONObject().put("ok",true).put("calendars",agenda.count()).put("paired",n!=null)
-            .put("address",n==null?"":n.address.getHostAddress()).put("version",site.version).put("updateStatus",updateStatus);
+            .put("address",n==null?"":n.address.getHostAddress()).put("version",site.version).put("updateStatus",updateStatus)
+            .put("trainKey",arrivals.hasTrainKey()).put("busKey",arrivals.hasBusKey());
     }
     @Override public synchronized void onDestroy() {
-        network.shutdownNow(); background.shutdownNow(); calendars.shutdownNow();
+        network.shutdownNow(); background.shutdownNow(); calendars.shutdownNow(); transit.shutdownNow();
         if(loop!=null) loop.close();
         if(lan!=null) lan.close();
         try { if(control!=null) control.close(); } catch(IOException ignored) {}
