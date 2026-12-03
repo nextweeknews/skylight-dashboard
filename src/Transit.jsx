@@ -35,12 +35,11 @@ export default function Transit({ expanded, setExpanded, now }) {
   return <section className="transit" aria-label="Transit departures">
     <header className="transit-head"><div className="brand"><i aria-hidden="true"><b/><b/><b/></i>Lakeview Board</div>
       <button className="icon-btn dark" title={expanded ? 'Return to dashboard' : 'Full-screen transit'} aria-label={expanded ? 'Return to dashboard' : 'Full-screen transit'} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize2/> : <Maximize2/>}</button></header>
-    <div className="transit-title"><div className="eyebrow"><span className="signal"/> Chicago Transit Authority</div><h1>Departures</h1></div>
     <nav className="stop-tabs" aria-label="Transit stop">{stops.map(s => {
       const Icon = s.kind === 'rail' ? TrainFront : BusFront
       return <button key={s.id} aria-pressed={s.id === stop.id} onClick={() => select(s.id)}><Icon size={17}/>{s.tab}</button>
     })}</nav>
-    <div className="station"><span className="station-label">{stop.kind === 'rail' ? 'Rail station' : 'Bus stop'}</span><h2>{stop.name}</h2>
+    <div className="station"><h1>{stop.name}</h1>
       <div className="routes">{stop.lines.map(id => <span className={'route route-' + id} key={id}><i/>{lines[id].short}</span>)}</div></div>
     <div className="board-label"><span><Radio size={15}/> Live arrivals</span><a href={boardUrl(stop)} target="_blank" rel="noreferrer" aria-label="Open official CTA board"><ArrowUpRight size={17}/></a></div>
     <div className="board-frame" ref={setHost}>{wide && <iframe title={stop.name + ' live CTA predictions'} key={stop.id} src={boardUrl(stop)} referrerPolicy="no-referrer" style={{width:frameWidth / scale, height:frameHeight / scale, transform:'scale(' + scale + ')'}}/>}</div>
