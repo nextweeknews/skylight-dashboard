@@ -7,7 +7,7 @@ import React from 'react'
 export default function WeatherScene({ kind, isDay }) {
   const wet = kind === 'rain' || kind === 'drizzle' || kind === 'thunder' || kind === 'sleet'
   const clouds = kind === 'clear' ? 0 : kind === 'partly' ? 2 : kind === 'fog' ? 1 : 4
-  return <div className={`wx-scene ${kind} ${isDay ? 'day' : 'night'}`} aria-hidden="true">
+  return <div className={`wx-scene ${kind} ${isDay ? 'day' : 'night'}`} aria-hidden="true" data-morph-stay>
     {(kind === 'clear' || kind === 'partly') && <div className="wx-glow"/>}
     {!isDay && (kind === 'clear' || kind === 'partly') && <><div className="wx-stars"/><div className="wx-stars late"/></>}
     {Array.from({ length: clouds }, (_, i) => <div key={i} className={'wx-cloud c' + i}/>)}

@@ -79,7 +79,7 @@ final class LocalHttp implements AutoCloseable {
         String status=code==200?"OK":code==403?"Forbidden":code==405?"Method Not Allowed":"Not Found";
         String headers="HTTP/1.1 "+code+" "+status+"\r\nContent-Type: "+type+"\r\nContent-Length: "+data.length+
             "\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin"+
-            "\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://api.weather.gov; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n\r\n";
+            "\r\nContent-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://api.weather.gov; img-src 'self' data: https://server.arcgisonline.com https://opengeo.ncep.noaa.gov; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n\r\n";
         out.write(headers.getBytes(StandardCharsets.US_ASCII));
         if(!head) out.write(data);
     }

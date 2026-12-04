@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bearing, buildDays, currentFrom, feelsLike, hoursFrom, nwsLook, periodsFor, sunTimes, tempColor, windMph } from '../src/weather-data.js'
+import { bearing, buildDays, currentFrom, feelsLike, hoursFrom, nwsLook, periodsFor, sunPath, sunTimes, tempColor, windMph, HORIZON } from '../src/weather-data.js'
 
 const now = Date.parse('2026-12-03T14:05:00-06:00')
 const ICON = 'https://api.weather.gov/icons/land/'
@@ -12,6 +12,8 @@ test('reads NWS icons, preferring the most significant condition', () => {
   assert.equal(nwsLook(ICON + 'night/sct', 'Partly Cloudy').icon, 'moon-cloud')
   assert.equal(nwsLook(ICON + 'day/tsra_sct,40/rain,60', 'Chance T-storms').kind, 'thunder')
   assert.equal(nwsLook(ICON + 'day/rain_showers', 'Drizzle').kind, 'drizzle')
+  assert.equal(nwsLook(ICON + 'night/rain,40', 'Chance Light Rain').kind, 'drizzle')
+  assert.equal(nwsLook(ICON + 'day/rain,80', 'Rain').kind, 'rain')
   // Observations sometimes arrive without an icon; fall back to the text.
   assert.deepEqual(nwsLook(null, 'Light Snow', false), { kind: 'snow', icon: 'snow', isDay: false, label: 'Light Snow' })
 })
@@ -37,6 +39,20 @@ test('computes Lakeview sunrise and sunset within a couple of minutes', () => {
   assert.ok(Math.abs(sunset - Date.parse('2026-12-03T16:19:00-06:00')) < 3 * 60000, new Date(sunset).toISOString())
   const june = sunTimes('2026-06-21')
   assert.ok(Math.abs(june.sunrise - Date.parse('2026-06-21T05:15:00-05:00')) < 4 * 60000, new Date(june.sunrise).toISOString())
+})
+
+test('traces the sun peaking at solar noon, low in winter and high in summer', () => {
+  const dec = sunPath('2026-12-03'), june = sunPath('2026-06-21')
+  // Solar noon in Lakeview: about 11:41 CST in early December (the sun runs about 10 minutes fast then), 12:51 CDT at the June solstice.
+  assert.ok(Math.abs(dec.noon - Date.parse('2026-12-03T11:41:00-06:00')) < 3 * 60000, new Date(dec.noon).toISOString())
+  assert.ok(Math.abs(june.noon - Date.parse('2026-06-21T12:51:00-05:00')) < 3 * 60000, new Date(june.noon).toISOString())
+  // Peak elevation is 90° − latitude + declination: about 26° now, 72° at midsummer.
+  assert.ok(Math.abs(dec.elevation(dec.noon) - 26) < 1.5, String(dec.elevation(dec.noon)))
+  assert.ok(Math.abs(june.elevation(june.noon) - 71.6) < 1, String(june.elevation(june.noon)))
+  assert.ok(dec.elevation(dec.noon) > dec.elevation(dec.noon - 1800000) && dec.elevation(dec.noon) > dec.elevation(dec.noon + 1800000))
+  // The curve meets the horizon line exactly at the computed sunrise and sunset.
+  const { sunrise, sunset } = sunTimes('2026-12-03')
+  assert.ok(Math.abs(dec.elevation(sunrise) - HORIZON) < .05 && Math.abs(dec.elevation(sunset) - HORIZON) < .05)
 })
 
 test('colors temperatures from cold blue to hot red', () => {

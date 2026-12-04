@@ -5,6 +5,9 @@ const NWS = 'https://api.weather.gov'
 // National Weather Service Chicago office 2.5 km forecast grid cell covering Lakeview.
 export const NWS_FORECAST = NWS + '/gridpoints/LOT/75,76/forecast'
 export const NWS_HOURLY = NWS + '/gridpoints/LOT/75,76/forecast/hourly'
+/** Active warnings the National Weather Service issues as storm-based polygons (watches and advisories go by county or zone). */
+export const NWS_WARNINGS = NWS + '/alerts/active?status=actual&message_type=alert,update&event=' + encodeURIComponent(['Tornado Warning', 'Extreme Wind Warning',
+  'Severe Thunderstorm Warning', 'Flash Flood Warning', 'Flood Warning', 'Snow Squall Warning', 'Dust Storm Warning', 'Special Marine Warning'].join(','))
 
 const DAY = 86400000
 const at = (ms, opts) => new Intl.DateTimeFormat('en-US', { timeZone: zone, ...opts }).format(ms)
@@ -25,7 +28,7 @@ function fromText(text) {
   if (/thunder|t-storm/.test(t)) return 'thunder'
   if (/freezing|sleet|wintry/.test(t)) return 'sleet'
   if (/snow|flurr/.test(t)) return 'snow'
-  if (/drizzle/.test(t)) return 'drizzle'
+  if (/drizzle|light rain/.test(t)) return 'drizzle'
   if (/rain|shower/.test(t)) return 'rain'
   if (/fog|haze|smoke|mist/.test(t)) return 'fog'
   if (/partly|mostly sunny|mostly clear/.test(t)) return 'partly'
@@ -40,7 +43,8 @@ export function nwsLook(icon, text = '', dayFallback = true) {
   const isDay = m ? m[1] === 'day' : Boolean(dayFallback)
   const kinds = m ? m[2].split('/').map(s => CODES[s.split(',')[0]]).filter(Boolean) : []
   let kind = kinds.sort((a, b) => WEIGHT[b] - WEIGHT[a])[0] || fromText(text) || 'cloud'
-  if (kind === 'rain' && /drizzle/i.test(text)) kind = 'drizzle'
+  // Apple Weather draws light rain with its drizzle symbol.
+  if (kind === 'rain' && /drizzle|light rain/i.test(text)) kind = 'drizzle'
   const icon_ = kind === 'clear' ? (isDay ? 'sun' : 'moon') : kind === 'partly' ? (isDay ? 'sun-cloud' : 'moon-cloud') : kind
   return { kind, icon: icon_, isDay, label: text || { clear: isDay ? 'Sunny' : 'Clear', partly: 'Partly Cloudy', cloud: 'Cloudy' }[kind] || '' }
 }
@@ -120,13 +124,16 @@ export function feelsLike(t, mph, rh) {
   return t
 }
 
+/** NWS dew point (reported in °C) in °F. */
+const dewF = d => Number.isFinite(d?.value) ? (d.unitCode === 'wmoUnit:degF' ? d.value : d.value * 9 / 5 + 32) : null
+
 /** Current conditions for Lakeview: the NWS grid forecast for the hour in progress. */
 export function currentFrom(hourly = [], now) {
   const h = hourly.find(p => Date.parse(p.startTime) <= now && Date.parse(p.endTime) > now) || hourly.find(p => Date.parse(p.endTime) > now)
   if (!h) return null
   const mph = windMph(h.windSpeed), humidity = h.relativeHumidity?.value ?? null
   return { temp: h.temperature, look: nwsLook(h.icon, h.shortForecast, h.isDaytime), feels: feelsLike(h.temperature, mph, humidity), mph,
-    dir: h.windDirection, bearing: bearing(h.windDirection), humidity }
+    dir: h.windDirection, bearing: bearing(h.windDirection), humidity, dew: dewF(h.dewpoint) }
 }
 
 const compact = text => text.replace(' ', '')
@@ -153,16 +160,42 @@ export function hoursFrom(hourly = [], now, count = 24) {
 }
 
 /** NOAA's sunrise equation: sunrise and sunset (epoch ms) for a Chicago date at Lakeview. */
-export function sunTimes(key, lat = LATITUDE, lon = LONGITUDE) {
+/** The sun's transit (as a Julian date) and declination for a calendar day: the NOAA approximation sunrise and the sun path share. */
+function solar(key, lon) {
   const rad = Math.PI / 180
   const n = Date.parse(key + 'T12:00:00Z') / DAY + 2440587.5 - 2451545
   const meanNoon = n - lon / 360
   const M = (357.5291 + 0.98560028 * meanNoon) % 360
   const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad)
   const lambda = (M + C + 180 + 102.9372) % 360
-  const transit = 2451545 + meanNoon + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lambda * rad)
-  const decl = Math.asin(Math.sin(lambda * rad) * Math.sin(23.4397 * rad))
-  const hour = Math.acos((Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(decl)) / (Math.cos(lat * rad) * Math.cos(decl))) / rad
-  const ms = jd => (jd - 2440587.5) * DAY
-  return { sunrise: ms(transit - hour / 360), sunset: ms(transit + hour / 360) }
+  return { transit: 2451545 + meanNoon + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lambda * rad), decl: Math.asin(Math.sin(lambda * rad) * Math.sin(23.4397 * rad)) }
 }
+const julianMs = jd => (jd - 2440587.5) * DAY
+/** Sunrise and sunset: the sun's upper edge on the horizon, refraction included (−0.833°). */
+export const HORIZON = -0.833
+
+export function sunTimes(key, lat = LATITUDE, lon = LONGITUDE) {
+  const rad = Math.PI / 180
+  const { transit, decl } = solar(key, lon)
+  const hour = Math.acos((Math.sin(HORIZON * rad) - Math.sin(lat * rad) * Math.sin(decl)) / (Math.cos(lat * rad) * Math.cos(decl))) / rad
+  return { sunrise: julianMs(transit - hour / 360), sunset: julianMs(transit + hour / 360) }
+}
+
+/** The sun through a calendar day: solar noon, and its elevation in degrees at any moment (negative below the horizon). */
+export function sunPath(key, lat = LATITUDE, lon = LONGITUDE) {
+  const rad = Math.PI / 180
+  const { transit, decl } = solar(key, lon), noon = julianMs(transit)
+  const elevation = ms => Math.asin(Math.sin(lat * rad) * Math.sin(decl) + Math.cos(lat * rad) * Math.cos(decl) * Math.cos((ms - noon) / DAY * 2 * Math.PI)) / rad
+  return { noon, elevation }
+}
+
+/** Each forecast hour of a calendar day, for the day sheet's precipitation chart: [{ hour (0–23), chance }]. */
+export function dayChances(hourly = [], key) {
+  return hourly.filter(h => dayKey(Date.parse(h.startTime)) === key)
+    .map(h => ({ hour: Number(at(Date.parse(h.startTime), { hour: 'numeric', hourCycle: 'h23' })), chance: pop(h) }))
+}
+
+/** Web Mercator, as map tiles and the radar's EPSG:3857 images use it: world pixels at a zoom level, and metres. */
+const EARTH = 20037508.34
+export const mercator = (lat, lon) => ({ x: lon * EARTH / 180, y: Math.log(Math.tan((90 + lat) * Math.PI / 360)) * EARTH / Math.PI })
+export const metresPerPixel = zoom => 2 * EARTH / (256 * 2 ** zoom)

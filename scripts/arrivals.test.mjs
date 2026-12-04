@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { board, countdown } from '../src/arrivals.js'
+import { board, byDirection, countdown } from '../src/arrivals.js'
 import { stations } from '../src/stops.js'
 
 const now = Date.UTC(2026, 11, 3, 18)
@@ -70,6 +70,17 @@ test('shows a bus listed at both sides of the street once, on the side matching 
 test('places page-fallback buses by their direction word', () => {
   const rows = [{ route: '76', stop: 'westbound', dest: 'Harlem', due: min(10) }, { route: '76', stop: 'eastbound', dest: 'Nature Museum', due: min(4) }]
   assert.deepEqual(board({ buses: { at: now, rows } }, mildred, now).rows.map(r => r.dir), ['eastbound', 'westbound'])
+})
+
+test('full-screen board lists each direction separately, soonest first', () => {
+  const rows = [1, 3, 5, 7, 9, 11, 13, 15].map((m, i) => train(String(420 + i), m, { dest: 'Loop' }))
+  rows.push(train('411', 18), train('513', 25, { route: 'P', dest: 'Linden' }))
+  const { groups } = byDirection(data(rows), wellington, now, 6)
+  assert.deepEqual(groups.map(g => [g.label, g.rows.length]), [['Toward the Loop', 6], ['Toward Kimball & Linden', 2]])
+  assert.deepEqual(groups[1].rows.map(r => r.time.big), ['18', '25'])
+  const buses = byDirection(data([]), george, now, 5).groups
+  assert.deepEqual(buses.map(g => [g.label, g.rows.map(r => r.dest)]), [['Northbound', []], ['Southbound', ['79th']]])
+  assert.deepEqual(byDirection(null, george, now, 5), { message: 'Arrival times unavailable' })
 })
 
 test('drops trains that already left and reports empty stops', () => {
