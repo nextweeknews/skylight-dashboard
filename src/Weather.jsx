@@ -107,13 +107,16 @@ export default function Weather({ now, full = false, shown = false }) {
       <h3 data-morph="days-title"><CalendarDays/>7-Day Forecast</h3>
       <ol>{days.map(d => { // Apple keeps the dot inside today's colored span, so at the day's high or low it caps the end of the bar.
         const dot = d.i === 0 && cur && Number.isFinite(d.lo) ? `clamp(calc(${pos(d.lo)} + .15em), ${pos(cur.temp)}, calc(${pos(d.hi)} - .15em))` : null
+        // Each column travels on its own: the bar takes up the row's slack, so a full-view row isn't a scaled-up dashboard
+        // row, and moved whole the two would part mid-transition and the row would show twice.
+        const piece = part => `day:${d.key}:${part}`
         return <li key={d.key} data-morph={'day:' + d.key}><button onClick={() => { nudge(); setDetail(d) }} aria-label={'Forecast for ' + fmt(Date.parse(d.key + 'T12:00:00Z'), { weekday: 'long' })}>
-        <span className="wx-dname">{d.label}</span>
-        <span className="wx-dicon"><WeatherIcon name={d.look.icon} label={d.look.label}/>{d.chance >= 20 && <em>{d.chance}%</em>}</span>
-        <span className="wx-lo">{deg(d.lo)}</span>
-        <span className={'wx-range' + (dot ? ' now' : '')} style={dot ? { '--dot': dot } : null}>{Number.isFinite(d.lo) && <i style={{ left: pos(d.lo), width: `calc(${pos(d.hi)} - ${pos(d.lo)})`, background: `linear-gradient(90deg, ${tempColor(d.lo)}, ${tempColor(d.hi)})` }}/>}
+        <span className="wx-dname" data-morph={piece('name')}>{d.label}</span>
+        <span className="wx-dicon" data-morph={piece('icon')}><WeatherIcon name={d.look.icon} label={d.look.label}/>{d.chance >= 20 && <em>{d.chance}%</em>}</span>
+        <span className="wx-lo" data-morph={piece('lo')}>{deg(d.lo)}</span>
+        <span className={'wx-range' + (dot ? ' now' : '')} data-morph={piece('range')} style={dot ? { '--dot': dot } : null}>{Number.isFinite(d.lo) && <i style={{ left: pos(d.lo), width: `calc(${pos(d.hi)} - ${pos(d.lo)})`, background: `linear-gradient(90deg, ${tempColor(d.lo)}, ${tempColor(d.hi)})` }}/>}
           {dot && <b/>}</span>
-        <span className="wx-hi">{deg(d.hi)}</span>
+        <span className="wx-hi" data-morph={piece('hi')}>{deg(d.hi)}</span>
       </button></li> })}
         {!days.length && <li className="wx-empty">{hourlyFailed ? 'Forecast unavailable' : 'Loading forecast…'}</li>}</ol>
     </div>
