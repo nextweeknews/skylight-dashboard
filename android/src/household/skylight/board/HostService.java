@@ -14,6 +14,7 @@ public final class HostService extends Service {
     volatile Site site;
     Agenda agenda;
     Arrivals arrivals;
+    HostUpdate host;
     private final ScheduledExecutorService network=Executors.newSingleThreadScheduledExecutor();
     private final ScheduledExecutorService background=Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService calendars=Executors.newSingleThreadExecutor();
@@ -35,11 +36,13 @@ public final class HostService extends Service {
             site=Site.initial(this);
             agenda=new Agenda(this);
             arrivals=new Arrivals(this);
+            host=new HostUpdate(this);
+            host.started();
             pin=getSharedPreferences("home",MODE_PRIVATE).getString("router","");
         } catch(Exception e) { stopSelf(); return; }
         network.scheduleWithFixedDelay(this::listeners,0,3,TimeUnit.SECONDS);
         new Thread(this::controls,"board-usb").start();
-        background.scheduleWithFixedDelay(this::update,8,900,TimeUnit.SECONDS);
+        background.scheduleWithFixedDelay(() -> update(false),8,900,TimeUnit.SECONDS);
         background.scheduleWithFixedDelay(() -> calendars.execute(() -> {
             try { if(paired()!=null) agenda.refresh(site); } catch(Exception ignored) {}
         }),2,900,TimeUnit.SECONDS);
@@ -64,7 +67,8 @@ public final class HostService extends Service {
             if(next!=null) { lan=new LocalHttp(this,next); serving=next; }
         } catch(Exception ignored) { /* Recheck on the next pass. */ }
     }
-    private void update() {
+    /** The web bundle, then the host app itself. `force` (the setup tool's update) retries a host version that failed. */
+    private void update(boolean force) {
         if(paired()==null) return;
         try {
             Site next = site.update(this, agenda);
@@ -73,6 +77,8 @@ public final class HostService extends Service {
         } catch (Exception e) {
             updateStatus = "Kept current build (" + e.getClass().getSimpleName() + ")";
         }
+        try { host.check(force); }
+        catch (Exception e) { HostUpdate.note(this, "Kept current host (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")"); }
     }
     private void controls() {
         try(LocalServerSocket server=new LocalServerSocket("household.skylight.board.setup")) {
@@ -105,7 +111,7 @@ public final class HostService extends Service {
             pin=n.fingerprint;
             if(!getSharedPreferences("home",MODE_PRIVATE).edit().putString("router",pin).commit()) throw new IOException("Pairing failed");
             listeners();
-            background.execute(this::update);
+            background.execute(() -> update(false));
         } else if(action.equals("add")) {
             if(paired()==null) throw new IOException("Away from home");
             agenda.add(request.getString("url"),site);
@@ -116,11 +122,12 @@ public final class HostService extends Service {
             try { arrivals.save(request.optString("train").trim(),request.optString("bus").trim()); }
             catch(IOException e) { return new JSONObject().put("ok",false).put("error",e.getMessage()); }
         } else if(action.equals("update")) {
-            background.submit(this::update).get(95,TimeUnit.SECONDS);
+            background.submit(() -> update(true)).get(95,TimeUnit.SECONDS);
         } else if(!action.equals("status")) throw new IOException("Unknown action");
         HomeNetwork n=paired();
         return new JSONObject().put("ok",true).put("calendars",agenda.count()).put("paired",n!=null)
             .put("address",n==null?"":n.address.getHostAddress()).put("version",site.version).put("updateStatus",updateStatus)
+            .put("hostVersion",host.installed()).put("hostUpdate",host.status())
             .put("trainKey",arrivals.hasTrainKey()).put("busKey",arrivals.hasBusKey());
     }
     @Override public synchronized void onDestroy() {
